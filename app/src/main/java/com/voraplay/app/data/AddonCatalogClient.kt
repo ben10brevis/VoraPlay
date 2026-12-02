@@ -81,7 +81,7 @@ object AddonCatalogClient {
                         backdropPath = null,
                         posterUrl = meta.optString("poster").takeIf { it.startsWith("https://") },
                         backdropUrl = meta.optString("background").takeIf { it.startsWith("https://") },
-                        addonItemId = id, addonManifestUrl = manifest.manifestUrl, addonType = type
+                        addonItemId = id, addonManifestUrl = manifest.manifestUrl, addonType = if (mediaType == "tv") "series" else "movie"
                     ))
                 }
             }
