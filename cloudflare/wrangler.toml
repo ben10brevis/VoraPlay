@@ -1,5 +1,5 @@
 name = "voraplay-tmdb"
-main = "worker.ts"
+main = "worker.js"
 compatibility_date = "2026-12-02"
 
 [observability]
