@@ -42,7 +42,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val preferences = PreferenceStore(applicationContext)
-        val providerStore = ProviderStore(applicationContext)
         val watchlistStore = WatchlistStore(applicationContext)
         setContent {
             val appearance by preferences.appearance.collectAsState(initial = AppearancePreferences())
@@ -51,7 +50,6 @@ class MainActivity : ComponentActivity() {
                 onAppearanceChange = { transform ->
                     lifecycleScope.launch { preferences.update(transform) }
                 },
-                providerStore = providerStore,
                 watchlistStore = watchlistStore,
             )
         }
@@ -62,7 +60,6 @@ class MainActivity : ComponentActivity() {
 private fun VoraPlayApp(
     appearance: AppearancePreferences,
     onAppearanceChange: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
-    providerStore: ProviderStore,
     watchlistStore: WatchlistStore,
 ) {
     var page by remember { mutableStateOf("Home") }
@@ -88,12 +85,11 @@ private fun VoraPlayApp(
             containerColor = appBackground,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xEE101116)) {
-                    listOf("Home", "Search", "Library", "Plugins", "Settings").forEach { item ->
+                    listOf("Home", "Search", "Library", "Settings").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Search" -> Icons.Default.Search
                             "Library" -> Icons.Default.Bookmarks
-                            "Plugins" -> Icons.Default.Extension
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
@@ -110,10 +106,9 @@ private fun VoraPlayApp(
                 "Settings" -> SettingsScreen(
                     Modifier.padding(padding), appearance, onAppearanceChange,
                 )
-                "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
-                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance, providerStore)
+                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance)
                 "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
-                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance, providerStore,
+                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance,
                     onSearch = { page = "Search" })
             }
         }
@@ -149,7 +144,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 @Composable
 private fun HomeScreen(
     modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore,
-    appearance: AppearancePreferences, providerStore: ProviderStore, onSearch: () -> Unit
+    appearance: AppearancePreferences, onSearch: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val catalogueCache = remember(context) { HomeCatalogueCache(context) }
@@ -162,10 +157,8 @@ private fun HomeScreen(
     var genreResults by remember { mutableStateOf<TmdbGenreResults?>(null) }
     var genreLoading by remember { mutableStateOf(false) }
     var genreError by remember { mutableStateOf<String?>(null) }
-    var addonCatalogs by remember { mutableStateOf<List<AddonCatalogResult>>(emptyList()) }
 
-    LaunchedEffect(apiKey, providerStore) {
-        launch { addonCatalogs = AddonCatalogClient.fetchHomeCatalogs(providerStore.all()) }
+    LaunchedEffect(apiKey) {
         if (apiKey.isNotBlank()) {
             loading = true
             TmdbClient(apiKey).discover().onSuccess {
@@ -217,9 +210,6 @@ private fun HomeScreen(
                     }
                 }
             }
-        }
-        addonCatalogs.forEach { addonCatalog ->
-            item { PosterSection(addonCatalog.providerName + " · " + addonCatalog.catalogName, addonCatalog.titles, accent, appearance.posterSize) { selected = it } }
         }
         data?.let { d ->
             val featured = d.trending.firstOrNull { it.backdropPath != null }
@@ -524,11 +514,11 @@ private fun GenreChips(genres: List<TmdbGenre>, accent: Color, onSelect: (TmdbGe
 @Composable
 private fun SearchScreen(
     modifier: Modifier, apiKey: String, watchlistStore: WatchlistStore,
-    appearance: AppearancePreferences, providerStore: ProviderStore
+    appearance: AppearancePreferences
 ) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
-    var status by remember { mutableStateOf("Search TMDB and installed add-on catalogues.") }
+    var status by remember { mutableStateOf("Search movies and series in TMDB.") }
     var loading by remember { mutableStateOf(false) }
     var selectedTitle by remember { mutableStateOf<TmdbTitle?>(null) }
     var mediaFilter by remember { mutableStateOf("All") }
@@ -551,16 +541,13 @@ private fun SearchScreen(
         Button(
             onClick = {
                 loading = true
-                status = "Searching TMDB and installed add-ons…"
+                status = "Searching TMDB…"
                 scope.launch {
                     val searchTerm = query.trim().removePrefix("imdb:")
                     val tmdbResults = if (apiKey.isNotBlank()) TmdbClient(apiKey).search(searchTerm).getOrDefault(emptyList()) else emptyList()
-                    val addonResults = AddonCatalogClient.search(providerStore.all(), searchTerm)
-                    results = (tmdbResults + addonResults).distinctBy {
-                        it.addonManifestUrl?.let { url -> "$url|${it.addonItemId}" } ?: "${it.mediaType}:${it.id}"
-                    }
-                    status = if (results.isEmpty()) "No matching titles found in TMDB or installed add-ons."
-                        else "${results.size} results · TMDB + add-ons"
+                    results = tmdbResults.distinctBy { it.mediaType + ":" + it.id }
+                    status = if (results.isEmpty()) "No matching titles found in TMDB."
+                        else results.size.toString() + " TMDB results"
                     loading = false
                 }
             },
@@ -625,130 +612,6 @@ private fun SearchScreen(
         selectedTitle?.let { selected ->
             FullScreenDetailsDialog(selected, apiKey, watchlistStore) { selectedTitle = null }
         }
-    }
-}
-
-@Composable
-private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
-    var tab by remember { mutableStateOf("Add-ons") }
-    var manifestUrl by remember { mutableStateOf("") }
-    var providers by remember { mutableStateOf(store.all()) }
-    var status by remember { mutableStateOf("Add an HTTPS JSON manifest to inspect its metadata.") }
-    var busy by remember { mutableStateOf(false) }
-    var selectedProvider by remember { mutableStateOf<ProviderManifest?>(null) }
-    var selectedCatalog by remember { mutableStateOf<ProviderCatalog?>(null) }
-    val scope = rememberCoroutineScope()
-
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Spacer(Modifier.height(12.dp))
-        Text("Plugins & add-ons", fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Stat(providers.size.toString(), "Saved")
-            Stat("HTTPS", "Required")
-            Stat("JSON", "Manifest")
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            listOf("Repositories", "Add-ons", "Browse", "Scrapers").forEach {
-                Text(it, color = if (tab == it) Color.White else Color.Gray,
-                    modifier = Modifier.clickable { tab = it }.padding(vertical = 8.dp),
-                    fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (tab == "Repositories" || tab == "Add-ons") {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("ADD COMPATIBLE MANIFEST", color = Color.Gray, fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = manifestUrl, onValueChange = { manifestUrl = it },
-                    modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS manifest URL") },
-                    singleLine = true
-                )
-                Button(
-                    onClick = {
-                        busy = true
-                        status = "Validating manifest…"
-                        scope.launch {
-                            ProviderManifestValidator.validate(manifestUrl).onSuccess {
-                                store.save(it)
-                                providers = store.all()
-                                status = "Validated and saved: ${it.name}. This stores metadata only."
-                            }.onFailure {
-                                status = it.message ?: "Manifest validation failed."
-                            }
-                            busy = false
-                        }
-                    },
-                    enabled = manifestUrl.isNotBlank() && !busy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    else Text("Validate & save")
-                }
-                Text(status, color = Color.LightGray, fontSize = 12.sp)
-            }
-            Text("Saved manifests (${providers.size})", fontWeight = FontWeight.Bold)
-            if (providers.isEmpty()) {
-                Text("No manifests saved yet.", color = Color.Gray)
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(providers, key = { it.id }) { provider ->
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Text(provider.name, fontWeight = FontWeight.Bold)
-                            Text("ID: ${provider.id}", color = Color.Gray, fontSize = 11.sp)
-                            provider.version?.let { Text("Version $it", color = Color.LightGray, fontSize = 12.sp) }
-                            Text(provider.resources.joinToString().ifBlank { "No resources listed" },
-                                color = Color.LightGray, fontSize = 12.sp)
-                            Text(provider.catalogs.size.toString() + " catalogues · " +
-                                provider.catalogs.count { it.supportsSearch } + " searchable",
-                                color = Color(0xFFB7D7FF), fontSize = 11.sp)
-                            provider.catalogs.forEach { catalog ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(catalog.name + " (" + catalog.type + ")", color = Color.LightGray, fontSize = 11.sp)
-                                        Text(catalog.extras.joinToString { it.name }.ifBlank { "No extra filters declared" },
-                                            color = Color.Gray, fontSize = 10.sp)
-                                    }
-                                    TextButton(onClick = {
-                                        selectedProvider = provider
-                                        selectedCatalog = catalog
-                                        tab = "Browse"
-                                    }) { Text("Browse") }
-                                }
-                            }
-                            TextButton(onClick = {
-                                store.remove(provider.id)
-                                providers = store.all()
-                                status = "Removed ${provider.name}."
-                            }) { Text("Remove") }
-                        }
-                    }
-                }
-            }
-        } else if (tab == "Browse" && selectedProvider != null && selectedCatalog != null) {
-            AddonCatalogBrowser(selectedProvider!!, selectedCatalog!!) {
-                tab = "Add-ons"
-                selectedProvider = null
-                selectedCatalog = null
-            }
-        } else {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("Scraper integrations are not available in this build.",
-                    color = Color.LightGray)
-                Text("Only metadata validation is implemented; remote code is never executed.",
-                    color = Color.Gray, fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Stat(value: String, label: String) {
-    Column {
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = Color.Gray, fontSize = 11.sp)
     }
 }
 
