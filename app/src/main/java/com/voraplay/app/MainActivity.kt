@@ -487,7 +487,7 @@ private fun SettingsScreen(
                     label = { Text("Enter your TMDB API key") },
                     singleLine = true
                 )
-                Text("Kept in memory for this app session only; it is not written to disk.",
+                Text("Saved locally in encrypted app storage on this device. Never commit your key to GitHub.",
                     color = Color.Gray, fontSize = 11.sp)
                 Text("Get a key from themoviedb.org/settings/api",
                     color = Ice, fontSize = 12.sp)
