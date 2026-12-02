@@ -25,35 +25,28 @@ import kotlinx.coroutines.launch
 @Composable
 fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: WatchlistStore, onDismiss: () -> Unit) {
     var details by remember(title, apiKey) { mutableStateOf<TmdbDetails?>(null) }
-    var addonMeta by remember(title) { mutableStateOf<AddonMeta?>(null) }
     var loading by remember(title, apiKey) { mutableStateOf(false) }
     var error by remember(title, apiKey) { mutableStateOf<String?>(null) }
     var saved by remember(title) { mutableStateOf(watchlistStore.contains(title)) }
-    val context = LocalContext.current
-    val providerStore = remember(context) { ProviderStore(context) }
     var showSources by remember(title) { mutableStateOf(false) }
     var sourceLoading by remember(title) { mutableStateOf(false) }
     var sourceError by remember(title) { mutableStateOf<String?>(null) }
-    var availableStreams by remember(title) { mutableStateOf<List<ProviderStream>>(emptyList()) }
-    var activeStream by remember(title) { mutableStateOf<ProviderStream?>(null) }
+    var availableFiles by remember(title) { mutableStateOf<List<Pair<TelegramDocumentMatch, TelegramDocument>>>(emptyList()) }
+    var activePlayback by remember(title) { mutableStateOf<TelegramPlayback?>(null) }
     var selectedSeason by remember(title) { mutableStateOf<Int?>(null) }
     var episodes by remember(title) { mutableStateOf<List<TmdbEpisode>>(emptyList()) }
     var episodesLoading by remember(title) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val secrets = remember(context) { SecretStore(context) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(title, apiKey) {
-        if (title.addonManifestUrl != null && title.addonItemId != null) {
-            loading = true
-            AddonCatalogClient.fetchMeta(title.addonManifestUrl, title.addonType ?: if (title.mediaType == "tv") "series" else "movie", title.addonItemId)
-                .onSuccess { addonMeta = it }
-                .onFailure { error = it.message ?: "Could not load add-on metadata." }
-            loading = false
-        } else if (apiKey.isNotBlank()) {
+        if (apiKey.isNotBlank()) {
             loading = true
             TmdbClient(apiKey).details(title).onSuccess { details = it }
                 .onFailure { error = it.message ?: "Could not load title details." }
             loading = false
-        } else error = "Metadata is unavailable for this title."
+        } else error = "Metadata service is unavailable."
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -69,7 +62,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        (addonMeta?.background ?: title.backdropUrl ?: title.backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" })?.let { path ->
+                        (title.backdropUrl ?: title.backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" })?.let { path ->
                             AsyncImage(model = path,
                                 contentDescription = "Backdrop for ${title.title}",
                                 modifier = Modifier.fillMaxWidth().height(220.dp).padding(horizontal = 14.dp)
@@ -83,13 +76,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                                 if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
                                 .joinToString("  ·  "), color = Color(0xFFB7D7FF), fontSize = 12.sp)
                             details?.tagline?.let { Text("“$it”", color = Color.LightGray, fontSize = 13.sp) }
-                            (addonMeta?.description ?: title.overview)?.let { Text(it, color = Color(0xFFD0D3DA), fontSize = 14.sp, lineHeight = 21.sp) }
-                            addonMeta?.let { meta ->
-                                if (meta.genres.isNotEmpty()) Text("GENRES  ·  " + meta.genres.joinToString("  /  "), color = Color(0xFFB7D7FF), fontSize = 11.sp)
-                                meta.runtime?.let { Text("Runtime  ·  $it", fontSize = 12.sp) }
-                                if (meta.directors.isNotEmpty()) Text("Director  ·  " + meta.directors.joinToString(), fontSize = 12.sp)
-                                if (meta.cast.isNotEmpty()) Text("Cast  ·  " + meta.cast.take(8).joinToString(), fontSize = 12.sp)
-                            }
+                            title.overview?.let { Text(it, color = Color(0xFFD0D3DA), fontSize = 14.sp, lineHeight = 21.sp) }
                             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
                             details?.let { info ->
@@ -158,7 +145,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             }
                         }
                     }
-                    item { Text(if (title.addonManifestUrl != null) "Metadata provided by installed add-on." else "Metadata and artwork provided by TMDB.", Modifier.padding(horizontal = 20.dp),
+                    item { Text("Metadata and artwork provided by TMDB.", Modifier.padding(horizontal = 20.dp),
                         color = Color.Gray, fontSize = 10.sp) }
                 }
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -167,22 +154,17 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             showSources = true
                             sourceLoading = true
                             sourceError = null
-                            availableStreams = emptyList()
+                            availableFiles = emptyList()
                             scope.launch {
-                                if (title.addonItemId != null) {
-                                    ProviderStreamClient.fetchStreamsForAddon(providerStore.all(), title)
-                                        .onSuccess { availableStreams = it }
-                                        .onFailure { sourceError = it.message ?: "Could not load add-on sources." }
-                                } else {
-                                    val imdbId = TmdbClient(apiKey).imdbId(title).getOrNull()
-                                    if (imdbId == null) {
-                                        sourceError = "No IMDb ID was found for this title, so compatible add-ons cannot be queried."
-                                    } else {
-                                        ProviderStreamClient.fetchStreams(providerStore.all(), title, imdbId)
-                                            .onSuccess { availableStreams = it }
-                                            .onFailure { sourceError = it.message ?: "Could not load sources." }
+                                TelegramLibraryClient(
+                                    secrets.getFileBotBaseUrl(),
+                                    secrets.getFileBotApiKey()
+                                ).search(title.title).onSuccess { matches ->
+                                    availableFiles = matches.flatMap { match ->
+                                        match.files.map { file -> match to file }
                                     }
-                                }
+                                    if (availableFiles.isEmpty()) sourceError = "No matching documents found in your private Telegram library."
+                                }.onFailure { sourceError = it.message ?: "Could not search your Telegram library." }
                                 sourceLoading = false
                             }
                         },
@@ -199,24 +181,32 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
     if (showSources) {
         AlertDialog(
             onDismissRequest = { showSources = false },
-            title = { Text("Choose a source") },
+            title = { Text("Your Telegram documents") },
             text = {
-                Column(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Sources from your installed add-ons", color = Color.LightGray, fontSize = 12.sp)
+                Column(Modifier.heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Matching files from your connected private channel", color = Color.LightGray, fontSize = 12.sp)
                     if (sourceLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     sourceError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
-                    if (!sourceLoading && sourceError == null && availableStreams.isEmpty()) {
-                        Text("No compatible HTTPS streams were returned.", color = Color.LightGray, fontSize = 12.sp)
-                    }
-                    availableStreams.forEach { stream ->
+                    availableFiles.forEach { (match, file) ->
                         Surface(color = Color(0xFF202630), shape = RoundedCornerShape(12.dp)) {
                             TextButton(onClick = {
-                                showSources = false
-                                activeStream = stream
+                                sourceLoading = true
+                                sourceError = null
+                                scope.launch {
+                                    TelegramLibraryClient(
+                                        secrets.getFileBotBaseUrl(),
+                                        secrets.getFileBotApiKey()
+                                    ).resolve(title.title, file).onSuccess {
+                                        showSources = false
+                                        activePlayback = it
+                                    }.onFailure { sourceError = it.message ?: "Could not prepare playback." }
+                                    sourceLoading = false
+                                }
                             }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(stream.title ?: stream.name, color = Color.White)
-                                    Text(stream.providerName, color = Color.LightGray, fontSize = 10.sp)
+                                    Text(file.caption.ifBlank { match.title }, color = Color.White)
+                                    Text("${match.indexTitle} · ${formatFileSize(file.sizeBytes)}",
+                                        color = Color.LightGray, fontSize = 10.sp)
                                 }
                             }
                         }
@@ -226,8 +216,17 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
             confirmButton = { TextButton(onClick = { showSources = false }) { Text("Close") } }
         )
     }
-    activeStream?.let { stream ->
-        MediaPlayerDialog(stream = stream, onDismiss = { activeStream = null })
+    activePlayback?.let { playback ->
+        MediaPlayerDialog(
+            streamUrl = playback.streamUrl,
+            title = playback.filename.ifBlank { title.title },
+            onDismiss = { activePlayback = null }
+        )
     }
+}
 
+private fun formatFileSize(bytes: Long): String {
+    if (bytes >= 1024L * 1024 * 1024) return "${"%.2f".format(bytes / (1024.0 * 1024 * 1024))} GB"
+    if (bytes >= 1024L * 1024) return "${"%.1f".format(bytes / (1024.0 * 1024))} MB"
+    return "${(bytes / 1024).coerceAtLeast(1)} KB"
 }

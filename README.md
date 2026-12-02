@@ -1,34 +1,53 @@
 # VoraPlay
 
-VoraPlay is a Kotlin + Jetpack Compose Android app starter for movie and series discovery, with a Liquid Glass-inspired interface and customizable appearance.
+VoraPlay is an Android movie and series discovery app built with Kotlin and Jetpack Compose. It combines a Liquid Glass-inspired interface, TMDB metadata, a personal watchlist, and playback of the owner's authorized private Telegram document library through FileBot.
 
-## Current features
+## Features
 
-- Home, Search, Library, Plugins and Settings navigation
-- Liquid Glass-inspired dark interface and appearance preferences
-- TMDB trending, popular movies, popular series and genre discovery
-- Movie and series search, including IMDb ID lookup through TMDB
-- Poster artwork, ratings, year and synopsis previews
-- HTTPS JSON manifest metadata validation and local provider registry
-- TMDB API key entry in Settings, stored locally with Android Keystore-backed encrypted preferences
+- Home, Search, Library, and Settings navigation — no add-ons or plugin system.
+- Liquid Glass-inspired dark interface and appearance customizations.
+- TMDB movie and series discovery, search, artwork, ratings, synopsis, cast, and episode details.
+- Private Telegram document search through the authenticated FileBot API.
+- Built-in Media3 ExoPlayer playback using FileBot's HTTP byte-range stream endpoint.
+- FileBot connection URL and API key stored with Android Keystore-backed encrypted preferences.
+- Supports Telegram documents up to 4 GiB, subject to Telegram and hosting limits.
 
-## Setup
+## Android setup
 
-1. Open the repository in Android Studio with JDK 17+.
-2. Allow Gradle sync and run the app on an Android device or emulator.
-3. Create a TMDB API key in your TMDB account's API settings.
-4. Open VoraPlay → Settings → Metadata and enter your key. It is stored encrypted on the device; do not put it in source code or commit it to GitHub.
+1. Open the project in Android Studio with JDK 17+.
+2. Allow Gradle sync and run the app on a device or emulator.
+3. Open VoraPlay → Settings → Private Telegram Library.
+4. Enter your deployed FileBot HTTPS base URL and the API key configured on that FileBot host.
 
-## Current limitations
+TMDB metadata is served through the configured Cloudflare Worker. The TMDB API key remains on the Worker and is not embedded in the APK.
 
-This is an in-progress discovery app, not a finished streaming client. Full cast/crew detail pages, a persistent watchlist, catalogue pagination, and playback integration are still under development.
+## FileBot backend setup
 
-The manifest validator reads HTTPS JSON metadata only. It does not execute remote JavaScript, fetch provider stream results, or resolve/play stream URLs. Integrate only providers and playback sources you are authorized to access. Review provider permissions, privacy practices, and content rights before enabling any integration.
+Follow [VORAPLAY_INTEGRATION.md](https://github.com/ben10brevis/filebot/blob/feature/voraplay-api/VORAPLAY_INTEGRATION.md) in the FileBot repository.
 
-## Stack
+The FileBot host must be deployed with `VORAPLAY_API_KEY` set, and its Telegram streaming clients must have access to the configured private storage channel. The channel's documents must already be indexed by FileBot.
 
-- Kotlin
-- Jetpack Compose / Material 3
+## Playback flow
+
+1. VoraPlay discovers a title through TMDB.
+2. When Play is tapped, the app searches the authenticated FileBot document catalogue using the title.
+3. The user selects the matching document.
+4. FileBot verifies that the Telegram message belongs to the indexed storage library and returns an opaque stream URL.
+5. Media3 plays the URL directly. FileBot translates HTTP byte-range requests into Telegram file reads, enabling seeking without downloading the complete file first.
+
+The API key is sent only to the configured HTTPS FileBot backend. The returned stream URL is a bearer-style link and should be treated as private.
+
+## Build stack
+
+- Kotlin 17 / Jetpack Compose / Material 3
+- AndroidX Media3 ExoPlayer
 - AndroidX DataStore Preferences
 - AndroidX Security Crypto
-- TMDB API (user-supplied key)
+- TMDB metadata through Cloudflare Workers
+- FileBot FastAPI + Telethon/Pyrofork streaming backend
+
+## Limitations
+
+- This repository change wires the Android client to the new FileBot API, but deployment configuration is still required on your FileBot host.
+- Large-file playback depends on your hosting provider's outbound bandwidth, memory, request duration, and Telegram transfer availability.
+- Only media you own or are authorized to access should be stored and played through this integration.
