@@ -635,6 +635,8 @@ private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
     var providers by remember { mutableStateOf(store.all()) }
     var status by remember { mutableStateOf("Add an HTTPS JSON manifest to inspect its metadata.") }
     var busy by remember { mutableStateOf(false) }
+    var selectedProvider by remember { mutableStateOf<ProviderManifest?>(null) }
+    var selectedCatalog by remember { mutableStateOf<ProviderCatalog?>(null) }
     val scope = rememberCoroutineScope()
 
     Column(
@@ -649,7 +651,7 @@ private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
             Stat("JSON", "Manifest")
         }
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            listOf("Repositories", "Add-ons", "Scrapers").forEach {
+            listOf("Repositories", "Add-ons", "Browse", "Scrapers").forEach {
                 Text(it, color = if (tab == it) Color.White else Color.Gray,
                     modifier = Modifier.clickable { tab = it }.padding(vertical = 8.dp),
                     fontWeight = FontWeight.SemiBold)
@@ -703,15 +705,18 @@ private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
                                 provider.catalogs.count { it.supportsSearch } + " searchable",
                                 color = Color(0xFFB7D7FF), fontSize = 11.sp)
                             provider.catalogs.forEach { catalog ->
-                                Text("• " + catalog.name + " (" + catalog.type + ")" +
-                                    if (catalog.supportsSearch) " · Search" else "",
-                                    color = Color.LightGray, fontSize = 11.sp)
-                            }
-                            Text(provider.catalogs.size.toString() + " catalogues · " + provider.catalogs.count { it.supportsSearch } + " searchable",
-                                color = Color(0xFFB7D7FF), fontSize = 11.sp)
-                            provider.catalogs.forEach { catalog ->
-                                Text("• " + catalog.name + " (" + catalog.type + ")" + if (catalog.supportsSearch) " · Search" else "",
-                                    color = Color.LightGray, fontSize = 11.sp)
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(catalog.name + " (" + catalog.type + ")", color = Color.LightGray, fontSize = 11.sp)
+                                        Text(catalog.extras.joinToString { it.name }.ifBlank { "No extra filters declared" },
+                                            color = Color.Gray, fontSize = 10.sp)
+                                    }
+                                    TextButton(onClick = {
+                                        selectedProvider = provider
+                                        selectedCatalog = catalog
+                                        tab = "Browse"
+                                    }) { Text("Browse") }
+                                }
                             }
                             TextButton(onClick = {
                                 store.remove(provider.id)
@@ -721,6 +726,12 @@ private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
                         }
                     }
                 }
+            }
+        } else if (tab == "Browse" && selectedProvider != null && selectedCatalog != null) {
+            AddonCatalogBrowser(selectedProvider!!, selectedCatalog!!) {
+                tab = "Add-ons"
+                selectedProvider = null
+                selectedCatalog = null
             }
         } else {
             GlassCard(Modifier.fillMaxWidth()) {

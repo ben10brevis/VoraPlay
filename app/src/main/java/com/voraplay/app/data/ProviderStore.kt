@@ -28,7 +28,16 @@ class ProviderStore(context: Context) {
                     catalogs = buildList {
                         for (j in 0 until catalogs.length()) {
                             val c = catalogs.optJSONObject(j) ?: continue
-                            add(ProviderCatalog(c.optString("type"), c.optString("id"), c.optString("name"), c.optBoolean("supportsSearch")))
+                            val extraArray = c.optJSONArray("extras") ?: JSONArray()
+                            val extras = buildList {
+                                for (k in 0 until extraArray.length()) {
+                                    val e = extraArray.optJSONObject(k) ?: continue
+                                    val options = e.optJSONArray("options") ?: JSONArray()
+                                    add(ProviderCatalogExtra(e.optString("name"), e.optBoolean("isRequired"),
+                                        buildList { for (n in 0 until options.length()) add(options.optString(n)) }))
+                                }
+                            }
+                            add(ProviderCatalog(c.optString("type"), c.optString("id"), c.optString("name"), c.optBoolean("supportsSearch"), extras))
                         }
                     }
                 ))
@@ -46,7 +55,12 @@ class ProviderStore(context: Context) {
         providers.forEach { p ->
             val catalogs = JSONArray()
             p.catalogs.forEach { c ->
-                catalogs.put(JSONObject().put("type", c.type).put("id", c.id).put("name", c.name).put("supportsSearch", c.supportsSearch))
+                val extras = JSONArray()
+                c.extras.forEach { e ->
+                    extras.put(JSONObject().put("name", e.name).put("isRequired", e.isRequired).put("options", JSONArray(e.options)))
+                }
+                catalogs.put(JSONObject().put("type", c.type).put("id", c.id).put("name", c.name)
+                    .put("supportsSearch", c.supportsSearch).put("extras", extras))
             }
             array.put(JSONObject().put("id", p.id).put("name", p.name).put("version", p.version)
                 .put("description", p.description).put("resources", JSONArray(p.resources))

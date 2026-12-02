@@ -9,21 +9,48 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 data class AddonCatalogResult(val providerName: String, val catalogName: String, val titles: List<TmdbTitle>)
+data class AddonCatalogPage(val titles: List<TmdbTitle>, val skip: Int, val pageSize: Int, val hasMore: Boolean)
 
 /** Stremio catalogue and metadata resources. Remote JavaScript is never executed. */
 object AddonCatalogClient {
+    private const val PAGE_SIZE = 20
+
     suspend fun fetchHomeCatalogs(providers: List<ProviderManifest>): List<AddonCatalogResult> = withContext(Dispatchers.IO) {
         coroutineScope {
             providers.flatMap { manifest ->
                 manifest.catalogs.map { catalog ->
                     async(Dispatchers.IO) {
-                        runCatching { AddonCatalogResult(manifest.name, catalog.name, fetchCatalog(manifest, catalog, null)) }.getOrNull()
+                        runCatching {
+                            AddonCatalogResult(manifest.name, catalog.name,
+                                fetchCatalogPage(manifest, catalog, 0).getOrThrow().titles)
+                        }.getOrNull()
                     }
                 }
             }.awaitAll().filterNotNull()
+        }
+    }
+
+    suspend fun fetchCatalogPage(
+        manifest: ProviderManifest,
+        catalog: ProviderCatalog,
+        skip: Int = 0,
+        extras: Map<String, String> = emptyMap()
+    ): Result<AddonCatalogPage> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(skip >= 0) { "Page offset cannot be negative." }
+            val allowedExtras = catalog.extras.map { it.name }.toSet() + if (catalog.supportsSearch) setOf("search") else emptySet()
+            val cleanExtras = extras.filter { (key, value) ->
+                key in allowedExtras && value.isNotBlank() && key != "skip"
+            }
+            val endpoint = resourceUrl(manifest.manifestUrl, "catalog", catalog.type, catalog.id)
+            val builder = Uri.parse(endpoint).buildUpon().appendQueryParameter("skip", skip.toString())
+            cleanExtras.forEach { (key, value) -> builder.appendQueryParameter(key, value) }
+            val root = JSONObject(request(builder.build().toString()))
+            val metas = root.optJSONArray("metas")
+            val titles = parseMetas(manifest, catalog, metas)
+            AddonCatalogPage(titles, skip, PAGE_SIZE, titles.size >= PAGE_SIZE)
         }
     }
 
@@ -32,7 +59,10 @@ object AddonCatalogClient {
         coroutineScope {
             providers.flatMap { manifest ->
                 manifest.catalogs.filter { it.supportsSearch }.map { catalog ->
-                    async(Dispatchers.IO) { runCatching { fetchCatalog(manifest, catalog, query) }.getOrDefault(emptyList()) }
+                    async(Dispatchers.IO) {
+                        fetchCatalogPage(manifest, catalog, 0, mapOf("search" to query))
+                            .getOrNull()?.titles.orEmpty()
+                    }
                 }
             }.awaitAll().flatten().distinctBy { it.addonManifestUrl + "|" + it.addonItemId }
         }
@@ -57,35 +87,33 @@ object AddonCatalogClient {
         }
     }
 
-    private suspend fun fetchCatalog(manifest: ProviderManifest, catalog: ProviderCatalog, search: String?): List<TmdbTitle> =
-        withContext(Dispatchers.IO) {
-            val query = if (search.isNullOrBlank()) "" else "?search=" + URLEncoder.encode(search, "UTF-8")
-            val root = JSONObject(request(resourceUrl(manifest.manifestUrl, "catalog", catalog.type, catalog.id) + query))
-            val metas = root.optJSONArray("metas") ?: return@withContext emptyList()
-            buildList {
-                for (i in 0 until metas.length()) {
-                    val meta = metas.optJSONObject(i) ?: continue
-                    val id = meta.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val type = meta.optString("type").ifBlank { catalog.type }
-                    val mediaType = if (type.equals("series", true) || type.equals("tv", true)) "tv" else "movie"
-                    val name = meta.optString("name").ifBlank { meta.optString("title") }
-                    if (name.isBlank()) continue
-                    val year = meta.optString("year").take(4).toIntOrNull() ?: meta.optString("releaseInfo").take(4).toIntOrNull()
-                    val imdb = id.takeIf { it.matches(Regex("tt[0-9]{7,10}")) }
-                    val stable = (manifest.id + "|" + id).hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-                    add(TmdbTitle(
-                        id = stable, imdbId = imdb, title = name, year = year?.toString(),
-                        overview = meta.optString("description").takeIf { it.isNotBlank() },
-                        posterPath = null, mediaType = mediaType,
-                        voteAverage = meta.optString("imdbRating").toDoubleOrNull() ?: 0.0,
-                        backdropPath = null,
-                        posterUrl = meta.optString("poster").takeIf { it.startsWith("https://") },
-                        backdropUrl = meta.optString("background").takeIf { it.startsWith("https://") },
-                        addonItemId = id, addonManifestUrl = manifest.manifestUrl, addonType = if (mediaType == "tv") "series" else "movie"
-                    ))
-                }
+    private fun parseMetas(manifest: ProviderManifest, catalog: ProviderCatalog, metas: org.json.JSONArray?): List<TmdbTitle> {
+        if (metas == null) return emptyList()
+        return buildList {
+            for (i in 0 until metas.length()) {
+                val meta = metas.optJSONObject(i) ?: continue
+                val id = meta.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val type = meta.optString("type").ifBlank { catalog.type }
+                val mediaType = if (type.equals("series", true) || type.equals("tv", true)) "tv" else "movie"
+                val name = meta.optString("name").ifBlank { meta.optString("title") }
+                if (name.isBlank()) continue
+                val year = meta.optString("year").take(4).toIntOrNull() ?: meta.optString("releaseInfo").take(4).toIntOrNull()
+                val imdb = id.takeIf { it.matches(Regex("tt[0-9]{7,10}")) }
+                val stable = (manifest.id + "|" + id).hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
+                add(TmdbTitle(
+                    id = stable, imdbId = imdb, title = name, year = year?.toString(),
+                    overview = meta.optString("description").takeIf { it.isNotBlank() },
+                    posterPath = null, mediaType = mediaType,
+                    voteAverage = meta.optString("imdbRating").toDoubleOrNull() ?: 0.0,
+                    backdropPath = null,
+                    posterUrl = meta.optString("poster").takeIf { it.startsWith("https://") },
+                    backdropUrl = meta.optString("background").takeIf { it.startsWith("https://") },
+                    addonItemId = id, addonManifestUrl = manifest.manifestUrl,
+                    addonType = if (mediaType == "tv") "series" else "movie"
+                ))
             }
         }
+    }
 
     private fun resourceUrl(manifestUrl: String, resource: String, type: String, id: String): String {
         require(resource in setOf("catalog", "meta"))
@@ -94,7 +122,7 @@ object AddonCatalogClient {
         require(uri.scheme.equals("https", true) && uri.rawUserInfo == null && !uri.host.isNullOrBlank())
         require(uri.rawPath.endsWith("/manifest.json", true))
         val base = uri.rawPath.removeSuffix("manifest.json").trimEnd('/')
-        return "\${uri.scheme}://\${uri.rawAuthority}$base/$resource/$type/\${Uri.encode(id)}.json"
+        return "${uri.scheme}://${uri.rawAuthority}$base/$resource/$type/${Uri.encode(id)}.json"
     }
 
     private fun request(endpoint: String): String {
@@ -105,7 +133,7 @@ object AddonCatalogClient {
             instanceFollowRedirects = false; setRequestProperty("Accept", "application/json")
         }
         try {
-            require(connection.responseCode in 200..299) { "Add-on returned HTTP \${connection.responseCode}." }
+            require(connection.responseCode in 200..299) { "Add-on returned HTTP ${connection.responseCode}." }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             require(body.length <= 512_000) { "Add-on response is too large." }
             return body

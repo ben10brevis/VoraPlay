@@ -7,7 +7,8 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class ProviderCatalog(val type: String, val id: String, val name: String, val supportsSearch: Boolean = false)
+data class ProviderCatalogExtra(val name: String, val isRequired: Boolean = false, val options: List<String> = emptyList())
+data class ProviderCatalog(val type: String, val id: String, val name: String, val supportsSearch: Boolean = false, val extras: List<ProviderCatalogExtra> = emptyList())
 
 data class ProviderManifest(
     val id: String, val name: String, val version: String?, val description: String?,
@@ -59,10 +60,27 @@ object ProviderManifestValidator {
                         val item = array.optJSONObject(i) ?: continue
                         val catalogId = item.optString("id"); val catalogType = item.optString("type")
                         if (catalogId.isBlank() || catalogType.isBlank()) continue
-                        val extras = item.optJSONArray("extra") ?: JSONArray()
-                        val search = (0 until extras.length()).any { extras.optJSONObject(it)?.optString("name")?.equals("search", true) == true } ||
-                            strings(item.optJSONArray("extraSupported")).any { it.equals("search", true) }
-                        add(ProviderCatalog(catalogType, catalogId, item.optString("name").ifBlank { catalogId }, search))
+                        val extraArray = item.optJSONArray("extra") ?: JSONArray()
+                        val requiredExtras = strings(item.optJSONArray("extraRequired")).toSet()
+                        val parsedExtras = buildList {
+                            for (j in 0 until extraArray.length()) {
+                                val extra = extraArray.optJSONObject(j) ?: continue
+                                val extraName = extra.optString("name").trim()
+                                if (extraName.isBlank()) continue
+                                val optionArray = extra.optJSONArray("options")
+                                val optionValues = if (optionArray == null) emptyList() else
+                                    (0 until optionArray.length()).mapNotNull { extra.optJSONArray("options")?.optString(it)?.takeIf { value -> value.isNotBlank() } }
+                                add(ProviderCatalogExtra(extraName, extra.optBoolean("isRequired") || extraName in requiredExtras, optionValues))
+                            }
+                        }.toMutableList()
+                        val extraSupported = strings(item.optJSONArray("extraSupported"))
+                        if (extraSupported.any { it.equals("search", true) } &&
+                            parsedExtras.none { it.name.equals("search", true) }) {
+                            parsedExtras.add(ProviderCatalogExtra("search", "search" in requiredExtras))
+                        }
+                        val search = parsedExtras.any { it.name.equals("search", true) } ||
+                            extraSupported.any { it.equals("search", true) }
+                        add(ProviderCatalog(catalogType, catalogId, item.optString("name").ifBlank { catalogId }, search, parsedExtras))
                     }
                 }
                 require(resources.isNotEmpty()) { "This add-on manifest does not declare any supported resources." }
