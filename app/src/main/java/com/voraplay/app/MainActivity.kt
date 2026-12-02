@@ -19,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,7 +164,7 @@ private fun SearchScreen(modifier: Modifier, apiKey: String) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
     var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }\n    var selectedTitle by remember { mutableStateOf<TmdbTitle?>(null) }
     val scope = rememberCoroutineScope()
 
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -203,18 +205,64 @@ private fun SearchScreen(modifier: Modifier, apiKey: String) {
         }
         Text(status, color = Color.LightGray, fontSize = 13.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(results) { item ->
-                GlassCard(Modifier.fillMaxWidth()) {
-                    Text(item.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text(
-                        listOfNotNull(item.year, "TMDB ${item.id}").joinToString(" · "),
-                        color = Ice, fontSize = 12.sp
-                    )
-                    item.overview?.let { Text(it, color = Color.LightGray, fontSize = 13.sp) }
-                    Text("IMDb ID matching is not yet implemented for this result.",
-                        color = Color.Gray, fontSize = 11.sp)
+            items(results, key = { "${it.mediaType}-${it.id}" }) { item ->
+                GlassCard(Modifier.fillMaxWidth().clickable { selectedTitle = item }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (item.posterPath != null) {
+                            AsyncImage(
+                                model = "https://image.tmdb.org/t/p/w342${item.posterPath}",
+                                contentDescription = "${item.title} poster",
+                                modifier = Modifier.width(92.dp).height(138.dp)
+                                    .clip(RoundedCornerShape(14.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(Modifier.width(92.dp).height(138.dp)
+                                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF252832)),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Movie, contentDescription = null, tint = Color.Gray)
+                            }
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(item.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            Text(listOfNotNull(item.year, item.mediaType.uppercase(), "TMDB ${item.id}")
+                                .joinToString(" · "), color = Ice, fontSize = 11.sp)
+                            item.overview?.let {
+                                Text(it, color = Color.LightGray, fontSize = 12.sp, maxLines = 4)
+                            }
+                            Text("View details  →", color = Ice, fontSize = 12.sp)
+                        }
+                    }
                 }
             }
+        }
+        selectedTitle?.let { selected ->
+            AlertDialog(
+                onDismissRequest = { selectedTitle = null },
+                title = { Text(selected.title) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        selected.posterPath?.let {
+                            AsyncImage(
+                                model = "https://image.tmdb.org/t/p/w500$it",
+                                contentDescription = "${selected.title} poster",
+                                modifier = Modifier.fillMaxWidth().height(220.dp)
+                                    .clip(RoundedCornerShape(16.dp)),
+                                contentScale = ContentScale.Fit
+                            )
+                        }
+                        Text(listOfNotNull(selected.year, selected.mediaType.uppercase(),
+                            "TMDB ID: ${selected.id}").joinToString(" · "),
+                            color = Ice, fontSize = 12.sp)
+                        Text(selected.overview ?: "No synopsis available.", fontSize = 13.sp)
+                        Text("Metadata and artwork provided by TMDB. Availability depends on your region and services.",
+                            color = Color.Gray, fontSize = 11.sp)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectedTitle = null }) { Text("Close") }
+                }
+            )
         }
     }
 }
