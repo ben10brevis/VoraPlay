@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -31,6 +35,7 @@ import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF08090D)
 private val Ice = Color(0xFFB7D7FF)
+private val LocalAppearance = staticCompositionLocalOf { AppearancePreferences() }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,12 +82,19 @@ private fun VoraPlayApp(
         "Amber" -> Color(0xFFFFD18A)
         else -> Ice
     }
+    val appBackground = when (appearance.theme) {
+        "AMOLED" -> Color.Black
+        "Material You" -> Color(0xFF111820)
+        "Frosted Glass" -> Color(0xFF0D1119)
+        else -> Color(0xFF080B12)
+    }
+    CompositionLocalProvider(LocalAppearance provides appearance) {
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Ink, surface = Color(0xFF15171D),
+        background = appBackground, surface = Color(0xFF15171D),
         primary = accent, onBackground = Color.White, onSurface = Color.White
     )) {
         Scaffold(
-            containerColor = Ink,
+            containerColor = appBackground,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xEE101116)) {
                     listOf("Home", "Search", "Library", "Plugins", "Settings").forEach { item ->
@@ -109,27 +121,46 @@ private fun VoraPlayApp(
                     tmdbKey, { tmdbKey = it; onTmdbKeySave(it) }
                 )
                 "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
-                "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey, watchlistStore)
+                "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey, watchlistStore, appearance)
                 "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
-                else -> HomeScreen(Modifier.padding(padding), accent, tmdbKey, watchlistStore, onSearch = { page = "Search" })
+                else -> HomeScreen(Modifier.padding(padding), accent, tmdbKey, watchlistStore, appearance,
+                    onSearch = { page = "Search" })
             }
         }
+    }
     }
 }
 
 @Composable
 private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val appearance = LocalAppearance.current
+    val shape = RoundedCornerShape(if (appearance.compactCards) 18.dp else 24.dp)
+    val opaque = !appearance.blurEnabled || appearance.theme == "Frosted Glass"
+    val gradient = when (appearance.theme) {
+        "AMOLED" -> listOf(Color(0xFF101010), Color(0xFF050505))
+        "Material You" -> listOf(Color(0xFF202B38), Color(0xFF151D27))
+        "Frosted Glass" -> listOf(Color(0xE62A303B), Color(0xE61B222D))
+        else -> if (opaque) listOf(Color(0xFF202632), Color(0xFF141A24))
+            else listOf(Color(0x42FFFFFF), Color(0x12FFFFFF))
+    }
+    val borderColor = if (appearance.theme == "AMOLED") Color(0xFF343434)
+        else Color(0x48FFFFFF)
+    val contentPadding = if (appearance.compactCards) 12.dp else 18.dp
     Column(
-        modifier.clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Color(0x2CFFFFFF), Color(0x0DFFFFFF))))
-            .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(24.dp))
-            .padding(18.dp),
+        modifier.then(if (appearance.motionEnabled) Modifier.animateContentSize() else Modifier)
+            .clip(shape)
+            .background(Brush.linearGradient(gradient))
+            .border(1.dp, borderColor, shape)
+            .padding(contentPadding),
         content = content
     )
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore, onSearch: () -> Unit) {
+private fun HomeScreen(
+    modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore,
+    appearance: AppearancePreferences, onSearch: () -> Unit
+) {
     var data by remember { mutableStateOf<TmdbHomeData?>(null) }
     var status by remember { mutableStateOf("Add a TMDB API key in Settings to load discovery.") }
     var loading by remember { mutableStateOf(false) }
@@ -190,8 +221,8 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
                         if (genreLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                         genreError?.let { Text(it, color = Color.LightGray, fontSize = 12.sp) }
                         genreResults?.let { result ->
-                            PosterSection("Movies", result.movies, accent) { selected = it }
-                            PosterSection("Series", result.series, accent) { selected = it }
+                            PosterSection("Movies", result.movies, accent, appearance.posterSize) { selected = it }
+                            PosterSection("Series", result.series, accent, appearance.posterSize) { selected = it }
                             if (result.movies.isEmpty() && result.series.isEmpty()) {
                                 Text("No titles found for this genre.", color = Color.Gray)
                             }
@@ -199,10 +230,24 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
                     }
                 }
             }
-            item { PosterSection("Trending this week", d.trending, accent) { selected = it } }
+            val movies = when (appearance.defaultCatalogue) {
+                "Top rated" -> d.popularMovies.sortedByDescending { it.voteAverage }
+                "Recently added" -> d.popularMovies.sortedByDescending { it.year ?: "" }
+                else -> d.popularMovies
+            }
+            val series = when (appearance.defaultCatalogue) {
+                "Top rated" -> d.popularSeries.sortedByDescending { it.voteAverage }
+                "Recently added" -> d.popularSeries.sortedByDescending { it.year ?: "" }
+                else -> d.popularSeries
+            }
+            if (appearance.defaultCatalogue == "Trending") {
+                item { PosterSection("Your catalogue · Trending", d.trending, accent, appearance.posterSize) { selected = it } }
+            } else {
+                item { PosterSection("Trending this week", d.trending, accent, appearance.posterSize) { selected = it } }
+            }
             item { GenreChips(d.genres, accent) { genre -> selectedGenre = genre } }
-            item { PosterSection("Popular movies", d.popularMovies, accent) { selected = it } }
-            item { PosterSection("Popular series", d.popularSeries, accent) { selected = it } }
+            item { PosterSection(if (appearance.defaultCatalogue == "Top rated") "Top rated movies" else if (appearance.defaultCatalogue == "Recently added") "Recently added movies" else "Popular movies", movies, accent, appearance.posterSize) { selected = it } }
+            item { PosterSection(if (appearance.defaultCatalogue == "Top rated") "Top rated series" else if (appearance.defaultCatalogue == "Recently added") "Recently added series" else "Popular series", series, accent, appearance.posterSize) { selected = it } }
             item { Text("Discovery metadata and artwork provided by TMDB.", color = Color.Gray, fontSize = 11.sp) }
         } ?: item {
             GlassCard(Modifier.fillMaxWidth()) {
@@ -326,16 +371,21 @@ private fun LibraryScreen(modifier: Modifier, watchlistStore: WatchlistStore) {
 }
 
 @Composable
-private fun PosterSection(heading: String, titles: List<TmdbTitle>, accent: Color, onSelect: (TmdbTitle) -> Unit) {
+private fun PosterSection(
+    heading: String, titles: List<TmdbTitle>, accent: Color, posterSize: String,
+    onSelect: (TmdbTitle) -> Unit
+) {
+    val cardWidth = when (posterSize) { "Compact" -> 104.dp; "Large" -> 148.dp; else -> 126.dp }
+    val posterHeight = when (posterSize) { "Compact" -> 152.dp; "Large" -> 216.dp; else -> 184.dp }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(heading, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(titles, key = { "${it.mediaType}-${it.id}" }) { title ->
-                Column(Modifier.width(126.dp).clickable { onSelect(title) },
+                Column(Modifier.width(cardWidth).clickable { onSelect(title) },
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AsyncImage(model = title.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
                         contentDescription = "${title.title} poster",
-                        modifier = Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(16.dp))
+                        modifier = Modifier.fillMaxWidth().height(posterHeight).clip(RoundedCornerShape(16.dp))
                             .background(Color(0xFF252832)), contentScale = ContentScale.Crop)
                     Text(title.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, minLines = 2)
                     Text(listOfNotNull(title.year,
@@ -365,7 +415,10 @@ private fun GenreChips(genres: List<TmdbGenre>, accent: Color, onSelect: (TmdbGe
 }
 
 @Composable
-private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: WatchlistStore) {
+private fun SearchScreen(
+    modifier: Modifier, apiKey: String, watchlistStore: WatchlistStore,
+    appearance: AppearancePreferences
+) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
     var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
@@ -432,35 +485,37 @@ private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: Wat
             singleLine = true
         )
         Text("${filteredResults.size} matching titles", color = Color.Gray, fontSize = 11.sp)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(filteredResults, key = { "${it.mediaType}-${it.id}" }) { item ->
+        val columns = when (appearance.gridColumns) {
+            "2 columns" -> 2
+            "3 columns" -> 3
+            "4 columns" -> 4
+            else -> if (appearance.posterSize == "Large") 2 else 3
+        }
+        val resultPosterHeight = when (appearance.posterSize) {
+            "Compact" -> 126.dp
+            "Large" -> 190.dp
+            else -> 158.dp
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columns),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            gridItems(filteredResults, key = { "${it.mediaType}-${it.id}" }) { item ->
                 GlassCard(Modifier.fillMaxWidth().clickable { selectedTitle = item }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (item.posterPath != null) {
-                            AsyncImage(
-                                model = "https://image.tmdb.org/t/p/w342${item.posterPath}",
-                                contentDescription = "${item.title} poster",
-                                modifier = Modifier.width(92.dp).height(138.dp)
-                                    .clip(RoundedCornerShape(14.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(Modifier.width(92.dp).height(138.dp)
-                                .clip(RoundedCornerShape(14.dp)).background(Color(0xFF252832)),
-                                contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Movie, contentDescription = null, tint = Color.Gray)
-                            }
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(item.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text(listOfNotNull(item.year, item.mediaType.uppercase(), "TMDB ${item.id}")
-                                .joinToString(" · "), color = Ice, fontSize = 11.sp)
-                            item.overview?.let {
-                                Text(it, color = Color.LightGray, fontSize = 12.sp, maxLines = 4)
-                            }
-                            Text("View details  →", color = Ice, fontSize = 12.sp)
-                        }
-                    }
+                    AsyncImage(
+                        model = item.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                        contentDescription = "${item.title} poster",
+                        modifier = Modifier.fillMaxWidth().height(resultPosterHeight)
+                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF252832)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Text(item.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 2)
+                    Text(listOfNotNull(item.year, item.mediaType.uppercase()).joinToString(" · "),
+                        color = Ice, fontSize = 10.sp)
+                    Text("View details →", color = Ice, fontSize = 11.sp)
                 }
             }
         }
