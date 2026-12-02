@@ -231,7 +231,8 @@ private fun SearchScreen(modifier: Modifier, apiKey: String) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
     var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
-    var loading by remember { mutableStateOf(false) }\n    var selectedTitle by remember { mutableStateOf<TmdbTitle?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var selectedTitle by remember { mutableStateOf<TmdbTitle?>(null) }
     val scope = rememberCoroutineScope()
 
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
