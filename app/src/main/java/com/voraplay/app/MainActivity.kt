@@ -37,14 +37,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val preferences = PreferenceStore(applicationContext)
         val providerStore = ProviderStore(applicationContext)
+        val secretStore = SecretStore(applicationContext)
         setContent {
+            var savedTmdbKey by remember { mutableStateOf(secretStore.getTmdbApiKey()) }
             val appearance by preferences.appearance.collectAsState(initial = AppearancePreferences())
             VoraPlayApp(
                 appearance = appearance,
                 onAppearanceChange = { transform ->
                     lifecycleScope.launch { preferences.update(transform) }
                 },
-                providerStore = providerStore
+                providerStore = providerStore,
+                initialTmdbKey = savedTmdbKey,
+                onTmdbKeySave = { key ->
+                    savedTmdbKey = key
+                    secretStore.setTmdbApiKey(key)
+                }
             )
         }
     }
@@ -54,10 +61,12 @@ class MainActivity : ComponentActivity() {
 private fun VoraPlayApp(
     appearance: AppearancePreferences,
     onAppearanceChange: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
-    providerStore: ProviderStore
+    providerStore: ProviderStore,
+    initialTmdbKey: String,
+    onTmdbKeySave: (String) -> Unit
 ) {
     var page by remember { mutableStateOf("Home") }
-    var tmdbKey by remember { mutableStateOf("") }
+    var tmdbKey by remember { mutableStateOf(initialTmdbKey) }
     val accent = when (appearance.accent) {
         "Violet" -> Color(0xFFC9B6FF)
         "Emerald" -> Color(0xFF8BE0B2)
@@ -94,7 +103,7 @@ private fun VoraPlayApp(
             when (page) {
                 "Settings" -> SettingsScreen(
                     Modifier.padding(padding), appearance, onAppearanceChange,
-                    tmdbKey, { tmdbKey = it }
+                    tmdbKey, { tmdbKey = it; onTmdbKeySave(it) }
                 )
                 "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
                 "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey)
