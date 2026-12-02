@@ -46,14 +46,14 @@ data class TmdbHomeData(
  * TMDB metadata lookup. Accepts normal title searches or IMDb IDs (tt...).
  * Supply the user's own TMDB API key at runtime. Metadata only; no stream resolution.
  */
-class TmdbClient(private val apiKey: String) {
+class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b9676366443.workers.dev") {
     suspend fun discover(): Result<TmdbHomeData> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
-            val trending = parseTitles(request("https://api.themoviedb.org/3/trending/all/week?api_key=$apiKey"), null)
-            val movies = parseTitles(request("https://api.themoviedb.org/3/movie/popular?api_key=$apiKey&language=en-US&page=1"), "movie")
-            val series = parseTitles(request("https://api.themoviedb.org/3/tv/popular?api_key=$apiKey&language=en-US&page=1"), "tv")
-            val genreJson = request("https://api.themoviedb.org/3/genre/movie/list?api_key=$apiKey&language=en-US")
+            require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+            val trending = parseTitles(request("$baseUrl/3/trending/all/week"), null)
+            val movies = parseTitles(request("$baseUrl/3/movie/popular?language=en-US&page=1"), "movie")
+            val series = parseTitles(request("$baseUrl/3/tv/popular?language=en-US&page=1"), "tv")
+            val genreJson = request("$baseUrl/3/genre/movie/list?language=en-US")
             val arr = genreJson.optJSONArray("genres")
             val genres = buildList {
                 if (arr != null) for (i in 0 until arr.length()) {
@@ -68,9 +68,9 @@ class TmdbClient(private val apiKey: String) {
 
     suspend fun discoverByGenre(genreId: Int): Result<TmdbGenreResults> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
-            val movies = request("https://api.themoviedb.org/3/discover/movie?api_key=$apiKey&with_genres=$genreId&sort_by=popularity.desc")
-            val series = request("https://api.themoviedb.org/3/discover/tv?api_key=$apiKey&with_genres=$genreId&sort_by=popularity.desc")
+            require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+            val movies = request("$baseUrl/3/discover/movie?with_genres=$genreId&sort_by=popularity.desc")
+            val series = request("$baseUrl/3/discover/tv?with_genres=$genreId&sort_by=popularity.desc")
             TmdbGenreResults(parseTitles(movies, "movie"), parseTitles(series, "tv"))
         }
     }
@@ -98,9 +98,9 @@ class TmdbClient(private val apiKey: String) {
 
     suspend fun details(title: TmdbTitle): Result<TmdbDetails> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
+            require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
             val endpoint = if (title.mediaType == "tv") "tv" else "movie"
-            val json = request("https://api.themoviedb.org/3/$endpoint/${title.id}?api_key=$apiKey&append_to_response=credits")
+            val json = request("$baseUrl/3/$endpoint/${title.id}?append_to_response=credits")
             val genresArray = json.optJSONArray("genres")
             val genres = buildList {
                 if (genresArray != null) for (i in 0 until genresArray.length()) {
@@ -156,8 +156,8 @@ class TmdbClient(private val apiKey: String) {
     suspend fun seasonEpisodes(title: TmdbTitle, seasonNumber: Int): Result<List<TmdbEpisode>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
-                val json = request("https://api.themoviedb.org/3/tv/${title.id}/season/$seasonNumber?api_key=$apiKey")
+                require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+                val json = request("$baseUrl/3/tv/${title.id}/season/$seasonNumber")
                 val array = json.optJSONArray("episodes")
                 buildList {
                     if (array != null) for (i in 0 until array.length()) {
@@ -175,7 +175,7 @@ class TmdbClient(private val apiKey: String) {
     suspend fun search(query: String): Result<List<TmdbTitle>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
+                require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
                 require(query.isNotBlank()) { "Enter a movie, series title or IMDb ID." }
                 val clean = query.trim().removePrefix("imdb:").trim()
                 if (clean.matches(Regex("tt[0-9]{7,10}"))) {
@@ -188,7 +188,7 @@ class TmdbClient(private val apiKey: String) {
 
     private fun searchByTitle(query: String): List<TmdbTitle> {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val json = request("https://api.themoviedb.org/3/search/multi?api_key=$apiKey&query=$encoded&include_adult=false")
+        val json = request("$baseUrl/3/search/multi?query=$encoded&include_adult=false")
         val results = json.optJSONArray("results") ?: return emptyList()
         return buildList {
             for (i in 0 until results.length()) {
@@ -215,7 +215,7 @@ class TmdbClient(private val apiKey: String) {
 
     private fun findByImdbId(imdbId: String): List<TmdbTitle> {
         val encoded = URLEncoder.encode(imdbId, "UTF-8")
-        val json = request("https://api.themoviedb.org/3/find/$encoded?api_key=$apiKey&external_source=imdb_id")
+        val json = request("$baseUrl/3/find/$encoded?external_source=imdb_id")
         val found = mutableListOf<TmdbTitle>()
         appendFindResults(json.optJSONArray("movie_results"), "movie", imdbId, found)
         appendFindResults(json.optJSONArray("tv_results"), "tv", imdbId, found)
@@ -257,7 +257,7 @@ class TmdbClient(private val apiKey: String) {
             val code = connection.responseCode
             val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 .bufferedReader().use { it.readText() }
-            check(code in 200..299) { "TMDB request failed ($code). Check the API key and network." }
+            check(code in 200..299) { "TMDB request failed ($code). Check the VoraPlay backend and network." }
             return JSONObject(body)
         } finally {
             connection.disconnect()

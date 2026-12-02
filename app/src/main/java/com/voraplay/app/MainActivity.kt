@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF08090D)
 private val Ice = Color(0xFFB7D7FF)
+private const val TMDB_BACKEND_URL = "https://voraplay-tmdb.b9676366443.workers.dev"
 private val LocalAppearance = staticCompositionLocalOf { AppearancePreferences() }
 
 class MainActivity : ComponentActivity() {
@@ -43,9 +44,7 @@ class MainActivity : ComponentActivity() {
         val preferences = PreferenceStore(applicationContext)
         val providerStore = ProviderStore(applicationContext)
         val watchlistStore = WatchlistStore(applicationContext)
-        val secretStore = SecretStore(applicationContext)
         setContent {
-            var savedTmdbKey by remember { mutableStateOf(secretStore.getTmdbApiKey()) }
             val appearance by preferences.appearance.collectAsState(initial = AppearancePreferences())
             VoraPlayApp(
                 appearance = appearance,
@@ -54,11 +53,6 @@ class MainActivity : ComponentActivity() {
                 },
                 providerStore = providerStore,
                 watchlistStore = watchlistStore,
-                initialTmdbKey = savedTmdbKey,
-                onTmdbKeySave = { key ->
-                    savedTmdbKey = key
-                    secretStore.setTmdbApiKey(key)
-                }
             )
         }
     }
@@ -70,11 +64,8 @@ private fun VoraPlayApp(
     onAppearanceChange: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
     providerStore: ProviderStore,
     watchlistStore: WatchlistStore,
-    initialTmdbKey: String,
-    onTmdbKeySave: (String) -> Unit
 ) {
     var page by remember { mutableStateOf("Home") }
-    var tmdbKey by remember { mutableStateOf(initialTmdbKey) }
     val accent = when (appearance.accent) {
         "Violet" -> Color(0xFFC9B6FF)
         "Emerald" -> Color(0xFF8BE0B2)
@@ -118,12 +109,11 @@ private fun VoraPlayApp(
             when (page) {
                 "Settings" -> SettingsScreen(
                     Modifier.padding(padding), appearance, onAppearanceChange,
-                    tmdbKey, { tmdbKey = it; onTmdbKeySave(it) }
                 )
                 "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
-                "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey, watchlistStore, appearance)
+                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance)
                 "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
-                else -> HomeScreen(Modifier.padding(padding), accent, tmdbKey, watchlistStore, appearance,
+                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance,
                     onSearch = { page = "Search" })
             }
         }
@@ -164,7 +154,7 @@ private fun HomeScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val catalogueCache = remember(context) { HomeCatalogueCache(context) }
     var data by remember(catalogueCache) { mutableStateOf(catalogueCache.read()) }
-    var status by remember { mutableStateOf(if (data != null) "" else "Add your TMDB API key in Settings to load the catalogue.") }
+    var status by remember { mutableStateOf(if (data != null) "" else "Loading the VoraPlay catalogue…") }
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TmdbTitle?>(null) }
     var selectedGenre by remember { mutableStateOf<TmdbGenre?>(null) }
@@ -370,7 +360,7 @@ private fun TitleDetailsDialog(
             TmdbClient(apiKey).details(title).onSuccess { details = it }
                 .onFailure { error = it.message ?: "Could not load title details." }
             loading = false
-        } else error = "Add your TMDB API key in Settings to load full details."
+        } else error = "VoraPlay metadata service is unavailable."
     }
 
     AlertDialog(
@@ -556,7 +546,7 @@ private fun SearchScreen(
         Button(
             onClick = {
                 if (apiKey.isBlank()) {
-                    status = "Add your TMDB API key in Settings first."
+                    status = "VoraPlay metadata service is unavailable."
                 } else {
                     loading = true
                     status = "Searching TMDB…"
@@ -740,9 +730,7 @@ private fun Stat(value: String, label: String) {
 private fun SettingsScreen(
     modifier: Modifier,
     appearance: AppearancePreferences,
-    update: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
-    apiKey: String,
-    onApiKey: (String) -> Unit
+    update: ((AppearancePreferences) -> AppearancePreferences) -> Unit
 ) {
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -768,22 +756,6 @@ private fun SettingsScreen(
                     appearance.motionEnabled) { value -> update { it.copy(motionEnabled = value) } }
                 SettingSwitch("Compact cards", "Denser catalogue layout",
                     appearance.compactCards) { value -> update { it.copy(compactCards = value) } }
-            }
-        }
-        item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                SectionLabel("METADATA")
-                Text("TMDB API key", fontWeight = FontWeight.Medium)
-                OutlinedTextField(
-                    value = apiKey, onValueChange = onApiKey,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Enter your TMDB API key") },
-                    singleLine = true
-                )
-                Text("Saved locally in encrypted app storage on this device. Never commit your key to GitHub.",
-                    color = Color.Gray, fontSize = 11.sp)
-                Text("Get a key from themoviedb.org/settings/api",
-                    color = Ice, fontSize = 12.sp)
             }
         }
         item {
