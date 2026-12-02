@@ -25,7 +25,9 @@ class HomeCatalogueCache(context: Context) {
                     val name = item.optString("name")
                     if (name.isNotBlank()) add(TmdbGenre(item.optInt("id"), name))
                 }
-            }
+            },
+            teluguMovies = readTitles(root.optJSONArray("teluguMovies")),
+            otherSouthIndianMovies = readTitles(root.optJSONArray("otherSouthIndianMovies"))
         )
     }.getOrNull()
 
@@ -34,6 +36,8 @@ class HomeCatalogueCache(context: Context) {
             .put("trending", writeTitles(data.trending))
             .put("movies", writeTitles(data.popularMovies))
             .put("series", writeTitles(data.popularSeries))
+            .put("teluguMovies", writeTitles(data.teluguMovies))
+            .put("otherSouthIndianMovies", writeTitles(data.otherSouthIndianMovies))
         val genres = JSONArray()
         data.genres.forEach { genres.put(JSONObject().put("id", it.id).put("name", it.name)) }
         root.put("genres", genres)

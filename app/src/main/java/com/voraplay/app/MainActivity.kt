@@ -158,6 +158,7 @@ private fun HomeScreen(
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TmdbTitle?>(null) }
     var selectedGenre by remember { mutableStateOf<TmdbGenre?>(null) }
+    var homeFocus by remember { mutableStateOf("For You") }
     var genreResults by remember { mutableStateOf<TmdbGenreResults?>(null) }
     var genreLoading by remember { mutableStateOf(false) }
     var genreError by remember { mutableStateOf<String?>(null) }
@@ -192,7 +193,7 @@ private fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("VORAPLAY", color = accent, fontSize = 17.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                    Text("TELUGU  •  TAMIL  •  MALAYALAM  •  KANNADA", color = Color.Gray,
+                    Text("TELUGU FIRST  •  SOUTH INDIAN CINEMA", color = Color.Gray,
                         fontSize = 9.sp, letterSpacing = 1.5.sp)
                 }
                 IconButton(onClick = onSearch) {
@@ -224,19 +225,20 @@ private fun HomeScreen(
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    listOf("For You", "Telugu first", "South Indian", "Genres").forEachIndexed { index, label ->
-                        Surface(color = if (index == 0) accent.copy(alpha = 0.18f) else Color(0xFF1A1E27),
+                    listOf("For You", "Telugu", "South Indian", "Genres").forEachIndexed { index, label ->
+                        Surface(color = if (homeFocus == label) accent.copy(alpha = 0.18f) else Color(0xFF1A1E27),
                             shape = RoundedCornerShape(50),
                             border = androidx.compose.foundation.BorderStroke(1.dp,
-                                if (index == 0) accent.copy(alpha = 0.55f) else Color(0x24FFFFFF))) {
+                                if (homeFocus == label) accent.copy(alpha = 0.55f) else Color(0x24FFFFFF))) {
                             Text(label, Modifier.clickable {
+                                homeFocus = label
                                 when (label) {
-                                    "Telugu first" -> selected = d.popularMovies.firstOrNull()
-                                    "South Indian" -> selected = d.trending.firstOrNull()
+                                    "Telugu" -> selected = d.teluguMovies.firstOrNull()
+                                    "South Indian" -> selected = d.otherSouthIndianMovies.firstOrNull()
                                     "Genres" -> selectedGenre = d.genres.firstOrNull()
                                 }
                             }.padding(horizontal = 15.dp, vertical = 9.dp),
-                                color = if (index == 0) accent else Color.LightGray,
+                                color = if (homeFocus == label) accent else Color.LightGray,
                                 fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -256,20 +258,20 @@ private fun HomeScreen(
                                             }
                 }
             } }
-            item { PosterSection("Trending South Indian movies", d.trending, accent, appearance.posterSize) { selected = it } }
+            val teluguMovies = when (appearance.defaultCatalogue) {
+                "Top rated" -> d.teluguMovies.sortedByDescending { it.voteAverage }
+                "Recently added" -> d.teluguMovies.sortedByDescending { it.year ?: "" }
+                else -> d.teluguMovies
+            }
+            val otherMovies = when (appearance.defaultCatalogue) {
+                "Top rated" -> d.otherSouthIndianMovies.sortedByDescending { it.voteAverage }
+                "Recently added" -> d.otherSouthIndianMovies.sortedByDescending { it.year ?: "" }
+                else -> d.otherSouthIndianMovies
+            }
+            item { PosterSection("Telugu movies", teluguMovies, accent, appearance.posterSize) { selected = it } }
+            item { PosterSection("Tamil • Malayalam • Kannada", otherMovies, accent, appearance.posterSize) { selected = it } }
             item { GenreChips(d.genres, accent) { selectedGenre = it } }
-            val movies = when (appearance.defaultCatalogue) {
-                "Top rated" -> d.popularMovies.sortedByDescending { it.voteAverage }
-                "Recently added" -> d.popularMovies.sortedByDescending { it.year ?: "" }
-                else -> d.popularMovies
-            }
-            val series = when (appearance.defaultCatalogue) {
-                "Top rated" -> d.popularSeries.sortedByDescending { it.voteAverage }
-                "Recently added" -> d.popularSeries.sortedByDescending { it.year ?: "" }
-                else -> d.popularSeries
-            }
-            item { PosterSection("South Indian movies", movies, accent, appearance.posterSize) { selected = it } }
-                        item { Text("South Indian movie metadata supplied by TMDB. Telugu-first catalogue.",
+                        item { Text("South Indian movie metadata supplied by TMDB. Telugu-first catalogue; dubbed audio availability is not guaranteed.",
                 Modifier.padding(horizontal = 20.dp), color = Color.Gray, fontSize = 10.sp) }
         } ?: item {
             GlassCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {

@@ -39,7 +39,9 @@ data class TmdbHomeData(
     val trending: List<TmdbTitle>,
     val popularMovies: List<TmdbTitle>,
     val popularSeries: List<TmdbTitle>,
-    val genres: List<TmdbGenre>
+    val genres: List<TmdbGenre>,
+    val teluguMovies: List<TmdbTitle> = emptyList(),
+    val otherSouthIndianMovies: List<TmdbTitle> = emptyList()
 )
 
 /**
@@ -77,7 +79,14 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
                     if (name.isNotBlank()) add(TmdbGenre(item.optInt("id"), name))
                 }
             }
-            TmdbHomeData(allSouthIndian, allSouthIndian, emptyList(), genres)
+            TmdbHomeData(
+                trending = allSouthIndian,
+                popularMovies = allSouthIndian,
+                popularSeries = emptyList(),
+                genres = genres,
+                teluguMovies = telugu,
+                otherSouthIndianMovies = otherSouthIndian
+            )
         }
     }
 
