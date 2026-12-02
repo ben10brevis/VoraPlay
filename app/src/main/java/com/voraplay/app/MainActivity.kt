@@ -161,8 +161,10 @@ private fun HomeScreen(
     modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore,
     appearance: AppearancePreferences, onSearch: () -> Unit
 ) {
-    var data by remember { mutableStateOf<TmdbHomeData?>(null) }
-    var status by remember { mutableStateOf("Add your TMDB API key in Settings to load the catalogue.") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val catalogueCache = remember(context) { HomeCatalogueCache(context) }
+    var data by remember(catalogueCache) { mutableStateOf(catalogueCache.read()) }
+    var status by remember { mutableStateOf(if (data != null) "" else "Add your TMDB API key in Settings to load the catalogue.") }
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TmdbTitle?>(null) }
     var selectedGenre by remember { mutableStateOf<TmdbGenre?>(null) }
@@ -175,6 +177,7 @@ private fun HomeScreen(
             loading = true
             TmdbClient(apiKey).discover().onSuccess {
                 data = it
+                catalogueCache.write(it)
                 status = ""
             }.onFailure { status = it.message ?: "Unable to load discovery." }
             loading = false
