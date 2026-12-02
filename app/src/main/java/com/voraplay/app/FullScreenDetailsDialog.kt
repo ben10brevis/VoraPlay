@@ -236,18 +236,19 @@ private fun formatFileSize(bytes: Long): String {
 
 private fun displayTelegramFilename(caption: String, fallback: String): String {
     val lines = caption.lines().map { it.trim() }.filter { it.isNotBlank() }
-    val filename = lines.lastOrNull { Regex("""(?i)\\.(mkv|mp4|avi|mov|webm)$""").containsMatchIn(it) }
-    return (filename ?: lines.firstOrNull() ?: fallback)
-        .replace(Regex("""[\\u0000-\\u001F]"""), " ")
-        .replace(Regex("""\\s+"""), " ")
-        .trim().take(120)
+    val filename = lines.lastOrNull {
+        listOf(".mkv", ".mp4", ".avi", ".mov", ".webm").any { ext -> it.endsWith(ext, ignoreCase = true) }
+    }
+    return (filename ?: lines.firstOrNull() ?: fallback).replace('\n', ' ').take(120)
 }
 
 private fun telegramFileTags(caption: String): List<String> {
-    val name = displayTelegramFilename(caption, "")
+    val name = displayTelegramFilename(caption, "").lowercase()
     val tags = mutableListOf<String>()
-    Regex("""(?i)\\b(2160p|1080p|720p|480p|4k)\\b""").find(name)?.value?.let { tags.add(it.uppercase()) }
-    Regex("""(?i)\\b(hevc|h265|x265|h264|x264|av1)\\b""").find(name)?.value?.let { tags.add(it.uppercase()) }
-    Regex("""(?i)\\b(telugu|hindi|tamil|malayalam|kannada|english)\\b""").find(name)?.value?.let { tags.add(it.replaceFirstChar(Char::uppercase)) }
+    listOf("2160p", "1080p", "720p", "480p", "4k").firstOrNull { name.contains(it) }?.let { tags.add(it.uppercase()) }
+    listOf("hevc", "h265", "x265", "h264", "x264", "av1").firstOrNull { name.contains(it) }?.let { tags.add(it.uppercase()) }
+    listOf("telugu", "hindi", "tamil", "malayalam", "kannada", "english").firstOrNull { name.contains(it) }?.let {
+        tags.add(it.replaceFirstChar(Char::uppercase))
+    }
     return tags.distinct().take(2).ifEmpty { listOf("VIDEO") }
 }
