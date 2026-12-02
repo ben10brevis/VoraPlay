@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -101,7 +102,7 @@ private fun VoraPlayApp(
                     Modifier.padding(padding), "Your library",
                     "Your watchlist and viewing history will be added in a later milestone."
                 )
-                else -> HomeScreen(Modifier.padding(padding), accent)
+                else -> HomeScreen(Modifier.padding(padding), accent, tmdbKey, onSearch = { page = "Search" })
             }
         }
     }
@@ -119,41 +120,107 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, accent: Color) {
-    LazyColumn(
-        modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, onSearch: () -> Unit) {
+    var data by remember { mutableStateOf<TmdbHomeData?>(null) }
+    var status by remember { mutableStateOf("Add a TMDB API key in Settings to load discovery.") }
+    var loading by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<TmdbTitle?>(null) }
+    LaunchedEffect(apiKey) {
+        if (apiKey.isNotBlank()) {
+            loading = true
+            TmdbClient(apiKey).discover().onSuccess {
+                data = it
+                status = if (it.trending.isEmpty()) "No discovery titles returned." else ""
+            }.onFailure { status = it.message ?: "Unable to load discovery." }
+            loading = false
+        }
+    }
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Spacer(Modifier.height(14.dp))
-            Text("VORAPLAY", color = accent, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Text("VORAPLAY", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("YOUR NEXT\nFAVOURITE STORY", fontSize = 30.sp,
-                    lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.height(8.dp))
-                Text("Discover movies and series across your connected catalogues.",
-                    color = Color.LightGray)
-                Spacer(Modifier.height(16.dp))
-                Text("Search titles by name or IMDb ID from the Search tab.",
-                    color = accent, fontSize = 13.sp)
+                Text("YOUR NEXT\nFAVOURITE STORY", fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
+                Text("A universe of movies and series, in one place.", color = Color.LightGray)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Search, contentDescription = null)
+                    Spacer(Modifier.width(8.dp)); Text("Search movies & series")
+                }
             }
         }
-        item { Text("Discover", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-        item {
+        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        if (status.isNotBlank()) item { Text(status, color = Color.LightGray, fontSize = 13.sp) }
+        data?.let { d ->
+            item { PosterSection("Trending this week", d.trending, accent) { selected = it } }
+            item { GenreChips(d.genres, accent) }
+            item { PosterSection("Popular movies", d.popularMovies, accent) { selected = it } }
+            item { PosterSection("Popular series", d.popularSeries, accent) { selected = it } }
+            item { Text("Discovery metadata and artwork provided by TMDB.", color = Color.Gray, fontSize = 11.sp) }
+        } ?: item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("Metadata-powered discovery", fontWeight = FontWeight.SemiBold)
-                Text("Connect your TMDB API key in Settings to search movie and TV metadata.",
+                Text("Discover", fontWeight = FontWeight.SemiBold)
+                Text("Connect your TMDB API key in Settings to load trending titles, popular movies, series and genres.",
                     color = Color.LightGray)
             }
         }
-        item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("Provider connections", fontWeight = FontWeight.SemiBold)
-                Text("Add trusted HTTPS manifests in Plugins & Add-ons. This prototype validates and stores manifest metadata only.",
-                    color = Color.LightGray)
+    }
+    selected?.let { title ->
+        AlertDialog(onDismissRequest = { selected = null }, title = { Text(title.title) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    title.backdropPath?.let { path ->
+                        AsyncImage("https://image.tmdb.org/t/p/w780$path", contentDescription = "Backdrop for ${title.title}",
+                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp)),
+                            contentScale = ContentScale.Crop)
+                    }
+                    Text(listOfNotNull(title.year, title.mediaType.uppercase(),
+                        if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
+                        .joinToString(" · "), color = accent, fontSize = 12.sp)
+                    Text(title.overview ?: "No synopsis available.", fontSize = 13.sp)
+                    Text("TMDB ID: ${title.id}", color = Color.Gray, fontSize = 11.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
+    }
+}
+
+@Composable
+private fun PosterSection(heading: String, titles: List<TmdbTitle>, accent: Color, onSelect: (TmdbTitle) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(heading, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(titles, key = { "${it.mediaType}-${it.id}" }) { title ->
+                Column(Modifier.width(126.dp).clickable { onSelect(title) },
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AsyncImage(model = title.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                        contentDescription = "${title.title} poster",
+                        modifier = Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF252832)), contentScale = ContentScale.Crop)
+                    Text(title.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, minLines = 2)
+                    Text(listOfNotNull(title.year,
+                        if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)}" else null)
+                        .joinToString(" · "), color = accent, fontSize = 10.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenreChips(genres: List<String>, accent: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Browse genres", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(genres, key = { it }) { genre ->
+                Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = 0.13f),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.35f))) {
+                    Text(genre, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        color = accent, fontSize = 12.sp)
+                }
             }
         }
     }
