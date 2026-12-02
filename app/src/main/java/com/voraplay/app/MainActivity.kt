@@ -162,13 +162,24 @@ private fun HomeScreen(
     appearance: AppearancePreferences, onSearch: () -> Unit
 ) {
     var data by remember { mutableStateOf<TmdbHomeData?>(null) }
-    var status by remember { mutableStateOf("Add a TMDB API key in Settings to load discovery.") }
+    var status by remember { mutableStateOf("Add your TMDB API key in Settings to load the catalogue.") }
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TmdbTitle?>(null) }
     var selectedGenre by remember { mutableStateOf<TmdbGenre?>(null) }
     var genreResults by remember { mutableStateOf<TmdbGenreResults?>(null) }
     var genreLoading by remember { mutableStateOf(false) }
     var genreError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(apiKey) {
+        if (apiKey.isNotBlank()) {
+            loading = true
+            TmdbClient(apiKey).discover().onSuccess {
+                data = it
+                status = ""
+            }.onFailure { status = it.message ?: "Unable to load discovery." }
+            loading = false
+        }
+    }
     LaunchedEffect(selectedGenre?.id, apiKey) {
         val genre = selectedGenre ?: return@LaunchedEffect
         if (apiKey.isNotBlank()) {
@@ -179,57 +190,82 @@ private fun HomeScreen(
             genreLoading = false
         }
     }
-    LaunchedEffect(apiKey) {
-        if (apiKey.isNotBlank()) {
-            loading = true
-            TmdbClient(apiKey).discover().onSuccess {
-                data = it
-                status = if (it.trending.isEmpty()) "No discovery titles returned." else ""
-            }.onFailure { status = it.message ?: "Unable to load discovery." }
-            loading = false
-        }
-    }
-    LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)) {
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)) {
         item {
-            Spacer(Modifier.height(14.dp))
-            Text("VORAPLAY", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("VORAPLAY", color = accent, fontSize = 17.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                    Text("MOVIES  •  SERIES  •  DISCOVER", color = Color.Gray,
+                        fontSize = 9.sp, letterSpacing = 1.5.sp)
+                }
+                IconButton(onClick = onSearch) {
+                    Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
+                }
+                Icon(Icons.Default.AccountCircle, contentDescription = "Profile",
+                    tint = Color.LightGray, modifier = Modifier.size(27.dp))
+            }
         }
-        item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("YOUR NEXT\nFAVOURITE STORY", fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
-                Text("A universe of movies and series, in one place.", color = Color.LightGray)
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Search, contentDescription = null)
-                    Spacer(Modifier.width(8.dp)); Text("Search movies & series")
+        if (loading && data == null) {
+            item {
+                Box(Modifier.fillMaxWidth().height(420.dp).padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(28.dp)).background(Color(0xFF171B24)),
+                    contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(color = accent)
+                        Text("Preparing your catalogue…", color = Color.LightGray, fontSize = 13.sp)
+                    }
                 }
             }
         }
-        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        if (status.isNotBlank()) item { Text(status, color = Color.LightGray, fontSize = 13.sp) }
         data?.let { d ->
-            selectedGenre?.let { genre ->
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()) {
-                            Text("${genre.name} picks", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { selectedGenre = null; genreResults = null }) { Text("Clear") }
-                        }
-                        if (genreLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        genreError?.let { Text(it, color = Color.LightGray, fontSize = 12.sp) }
-                        genreResults?.let { result ->
-                            PosterSection("Movies", result.movies, accent, appearance.posterSize) { selected = it }
-                            PosterSection("Series", result.series, accent, appearance.posterSize) { selected = it }
-                            if (result.movies.isEmpty() && result.series.isEmpty()) {
-                                Text("No titles found for this genre.", color = Color.Gray)
-                            }
+            val featured = d.trending.firstOrNull { it.backdropPath != null }
+                ?: d.trending.firstOrNull() ?: d.popularMovies.firstOrNull()
+            if (featured != null) item {
+                HeroSpotlight(featured, accent, onMore = { selected = featured }, onSearch = onSearch)
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    listOf("For You", "Movies", "Series", "Genres").forEachIndexed { index, label ->
+                        Surface(color = if (index == 0) accent.copy(alpha = 0.18f) else Color(0xFF1A1E27),
+                            shape = RoundedCornerShape(50),
+                            border = androidx.compose.foundation.BorderStroke(1.dp,
+                                if (index == 0) accent.copy(alpha = 0.55f) else Color(0x24FFFFFF))) {
+                            Text(label, Modifier.clickable {
+                                when (label) {
+                                    "Movies" -> selected = d.popularMovies.firstOrNull()
+                                    "Series" -> selected = d.popularSeries.firstOrNull()
+                                    "Genres" -> selectedGenre = d.genres.firstOrNull()
+                                }
+                            }.padding(horizontal = 15.dp, vertical = 9.dp),
+                                color = if (index == 0) accent else Color.LightGray,
+                                fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
             }
+            selectedGenre?.let { genre -> item {
+                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(genre.name + " collection", Modifier.weight(1f),
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { selectedGenre = null; genreResults = null }) { Text("Clear") }
+                    }
+                    if (genreLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    genreError?.let { Text(it, color = Color.LightGray, fontSize = 12.sp) }
+                    genreResults?.let { result ->
+                        PosterSection("Movies", result.movies, accent, appearance.posterSize) { selected = it }
+                        PosterSection("Series", result.series, accent, appearance.posterSize) { selected = it }
+                    }
+                }
+            } }
+            item { PosterSection("Trending now", d.trending, accent, appearance.posterSize) { selected = it } }
+            item { GenreChips(d.genres, accent) { selectedGenre = it } }
             val movies = when (appearance.defaultCatalogue) {
                 "Top rated" -> d.popularMovies.sortedByDescending { it.voteAverage }
                 "Recently added" -> d.popularMovies.sortedByDescending { it.year ?: "" }
@@ -240,20 +276,18 @@ private fun HomeScreen(
                 "Recently added" -> d.popularSeries.sortedByDescending { it.year ?: "" }
                 else -> d.popularSeries
             }
-            if (appearance.defaultCatalogue == "Trending") {
-                item { PosterSection("Your catalogue · Trending", d.trending, accent, appearance.posterSize) { selected = it } }
-            } else {
-                item { PosterSection("Trending this week", d.trending, accent, appearance.posterSize) { selected = it } }
-            }
-            item { GenreChips(d.genres, accent) { genre -> selectedGenre = genre } }
-            item { PosterSection(if (appearance.defaultCatalogue == "Top rated") "Top rated movies" else if (appearance.defaultCatalogue == "Recently added") "Recently added movies" else "Popular movies", movies, accent, appearance.posterSize) { selected = it } }
-            item { PosterSection(if (appearance.defaultCatalogue == "Top rated") "Top rated series" else if (appearance.defaultCatalogue == "Recently added") "Recently added series" else "Popular series", series, accent, appearance.posterSize) { selected = it } }
-            item { Text("Discovery metadata and artwork provided by TMDB.", color = Color.Gray, fontSize = 11.sp) }
+            item { PosterSection("Popular movies", movies, accent, appearance.posterSize) { selected = it } }
+            item { PosterSection("Popular series", series, accent, appearance.posterSize) { selected = it } }
+            item { Text("Artwork and entertainment metadata supplied by TMDB.",
+                Modifier.padding(horizontal = 20.dp), color = Color.Gray, fontSize = 10.sp) }
         } ?: item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("Discover", fontWeight = FontWeight.SemiBold)
-                Text("Connect your TMDB API key in Settings to load trending titles, popular movies, series and genres.",
-                    color = Color.LightGray)
+            GlassCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                Text("Your discovery space", fontWeight = FontWeight.Bold)
+                Text(status, color = Color.LightGray, fontSize = 13.sp)
+                Button(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Default.Search, contentDescription = null)
+                    Spacer(Modifier.width(8.dp)); Text("Search titles")
+                }
             }
         }
     }
@@ -262,6 +296,59 @@ private fun HomeScreen(
     }
 }
 
+@Composable
+private fun HeroSpotlight(
+    title: TmdbTitle, accent: Color, onMore: () -> Unit, onSearch: () -> Unit
+) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(470.dp)
+        .clip(RoundedCornerShape(28.dp)).background(Color(0xFF171B24))) {
+        val artwork = title.backdropPath ?: title.posterPath
+        artwork?.let { path ->
+            coil.compose.AsyncImage(
+                model = "https://image.tmdb.org/t/p/w1280" + path,
+                contentDescription = title.title + " featured artwork",
+                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+            )
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            Color(0x18000000), Color(0x33000000), Color(0xF5080B12), Color(0xFF080B12)
+        ))))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Surface(color = accent, shape = RoundedCornerShape(4.dp)) {
+                    Text("VORA SPOTLIGHT", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = Color(0xFF080B12), fontSize = 9.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                }
+                Text(title.mediaType.uppercase(), color = Color.LightGray,
+                    fontSize = 10.sp, letterSpacing = 1.2.sp)
+            }
+            Text(title.title, fontSize = 32.sp, lineHeight = 36.sp,
+                fontWeight = FontWeight.ExtraBold, maxLines = 2)
+            Text(listOfNotNull(title.year,
+                if (title.voteAverage > 0) "★ " + "%.1f".format(title.voteAverage) else null)
+                .joinToString("  ·  "), color = accent, fontSize = 12.sp)
+            title.overview?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color(0xFFD8DCE4), fontSize = 12.sp,
+                    lineHeight = 18.sp, maxLines = 3)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onMore, modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White,
+                        contentColor = Color.Black)) {
+                    Icon(Icons.Default.Info, contentDescription = null)
+                    Spacer(Modifier.width(7.dp)); Text("More info")
+                }
+                OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Default.Search, contentDescription = null)
+                    Spacer(Modifier.width(7.dp)); Text("Explore")
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun TitleDetailsDialog(
     title: TmdbTitle,
@@ -375,21 +462,43 @@ private fun PosterSection(
     heading: String, titles: List<TmdbTitle>, accent: Color, posterSize: String,
     onSelect: (TmdbTitle) -> Unit
 ) {
-    val cardWidth = when (posterSize) { "Compact" -> 104.dp; "Large" -> 148.dp; else -> 126.dp }
-    val posterHeight = when (posterSize) { "Compact" -> 152.dp; "Large" -> 216.dp; else -> 184.dp }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(heading, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(titles, key = { "${it.mediaType}-${it.id}" }) { title ->
+    if (titles.isEmpty()) return
+    val cardWidth = when (posterSize) { "Compact" -> 112.dp; "Large" -> 154.dp; else -> 132.dp }
+    val posterHeight = when (posterSize) { "Compact" -> 164.dp; "Large" -> 226.dp; else -> 194.dp }
+    Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(heading, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("SEE ALL", color = accent, fontSize = 9.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(titles, key = { it.mediaType + "-" + it.id }) { title ->
                 Column(Modifier.width(cardWidth).clickable { onSelect(title) },
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AsyncImage(model = title.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
-                        contentDescription = "${title.title} poster",
-                        modifier = Modifier.fillMaxWidth().height(posterHeight).clip(RoundedCornerShape(16.dp))
-                            .background(Color(0xFF252832)), contentScale = ContentScale.Crop)
-                    Text(title.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, minLines = 2)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.fillMaxWidth().height(posterHeight)
+                        .clip(RoundedCornerShape(13.dp)).background(Color(0xFF202631))) {
+                        title.posterPath?.let { path ->
+                            coil.compose.AsyncImage(
+                                model = "https://image.tmdb.org/t/p/w342" + path,
+                                contentDescription = title.title + " poster",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                            )
+                        } ?: Icon(Icons.Default.Movie, contentDescription = null,
+                            tint = Color.Gray, modifier = Modifier.align(Alignment.Center).size(32.dp))
+                        if (title.voteAverage >= 7.5) {
+                            Surface(Modifier.align(Alignment.TopStart).padding(6.dp),
+                                color = Color(0xE6000000), shape = RoundedCornerShape(4.dp)) {
+                                Text("TOP RATED", Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                    color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    Text(title.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, minLines = 2, lineHeight = 15.sp)
                     Text(listOfNotNull(title.year,
-                        if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)}" else null)
+                        if (title.voteAverage > 0) "★ " + "%.1f".format(title.voteAverage) else null)
                         .joinToString(" · "), color = accent, fontSize = 10.sp)
                 }
             }
