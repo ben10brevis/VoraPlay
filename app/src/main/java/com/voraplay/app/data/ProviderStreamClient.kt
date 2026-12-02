@@ -45,6 +45,30 @@ object ProviderStreamClient {
         }
     }
 
+    suspend fun fetchStreamsForAddon(
+        providers: List<ProviderManifest>,
+        title: TmdbTitle
+    ): Result<List<ProviderStream>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val contentId = title.addonItemId ?: error("This title has no add-on content ID.")
+            val type = title.addonType ?: if (title.mediaType == "tv") "series" else "movie"
+            val compatible = providers.filter { manifest ->
+                StremioAddonProtocol.supports(manifest, "stream", type) &&
+                    (manifest.manifestUrl == title.addonManifestUrl ||
+                        manifest.idPrefixes.isEmpty() ||
+                        manifest.idPrefixes.any { contentId.startsWith(it, ignoreCase = true) })
+            }
+            require(compatible.isNotEmpty()) { "No installed add-ons support this catalogue title ID." }
+            coroutineScope {
+                compatible.map { manifest ->
+                    async(Dispatchers.IO) {
+                        runCatching { requestProvider(manifest, type, contentId) }.getOrDefault(emptyList())
+                    }
+                }.awaitAll().flatten()
+            }.distinctBy { it.url }
+        }
+    }
+
     private fun requestProvider(manifest: ProviderManifest, type: String, contentId: String): List<ProviderStream> {
         val endpoint = StremioAddonProtocol.resourceUrl(manifest.manifestUrl, "stream", type, contentId)
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {

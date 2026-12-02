@@ -111,9 +111,9 @@ private fun VoraPlayApp(
                     Modifier.padding(padding), appearance, onAppearanceChange,
                 )
                 "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
-                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance)
+                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance, providerStore)
                 "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
-                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance,
+                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance, providerStore,
                     onSearch = { page = "Search" })
             }
         }
@@ -149,7 +149,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 @Composable
 private fun HomeScreen(
     modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore,
-    appearance: AppearancePreferences, onSearch: () -> Unit
+    appearance: AppearancePreferences, providerStore: ProviderStore, onSearch: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val catalogueCache = remember(context) { HomeCatalogueCache(context) }
@@ -162,8 +162,10 @@ private fun HomeScreen(
     var genreResults by remember { mutableStateOf<TmdbGenreResults?>(null) }
     var genreLoading by remember { mutableStateOf(false) }
     var genreError by remember { mutableStateOf<String?>(null) }
+    var addonCatalogs by remember { mutableStateOf<List<AddonCatalogResult>>(emptyList()) }
 
-    LaunchedEffect(apiKey) {
+    LaunchedEffect(apiKey, providerStore) {
+        launch { addonCatalogs = AddonCatalogClient.fetchHomeCatalogs(providerStore.all()) }
         if (apiKey.isNotBlank()) {
             loading = true
             TmdbClient(apiKey).discover().onSuccess {
@@ -215,6 +217,9 @@ private fun HomeScreen(
                     }
                 }
             }
+        }
+        addonCatalogs.forEach { addonCatalog ->
+            item { PosterSection(addonCatalog.providerName + " · " + addonCatalog.catalogName, addonCatalog.titles, accent, appearance.posterSize) { selected = it } }
         }
         data?.let { d ->
             val featured = d.trending.firstOrNull { it.backdropPath != null }
@@ -295,10 +300,10 @@ private fun HeroSpotlight(
 ) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(470.dp)
         .clip(RoundedCornerShape(28.dp)).background(Color(0xFF171B24))) {
-        val artwork = title.backdropPath ?: title.posterPath
+        val artwork = title.backdropUrl ?: title.posterUrl ?: (title.backdropPath ?: title.posterPath)?.let { "https://image.tmdb.org/t/p/w1280" + it }
         artwork?.let { path ->
             coil.compose.AsyncImage(
-                model = "https://image.tmdb.org/t/p/w1280" + path,
+                model = path,
                 contentDescription = title.title + " featured artwork",
                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
             )
@@ -428,7 +433,7 @@ private fun LibraryScreen(modifier: Modifier, watchlistStore: WatchlistStore) {
                     GlassCard(Modifier.fillMaxWidth()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             AsyncImage(
-                                model = title.posterPath?.let { "https://image.tmdb.org/t/p/w185$it" },
+                                model = title.posterUrl ?: title.posterPath?.let { "https://image.tmdb.org/t/p/w185$it" },
                                 contentDescription = "${title.title} poster",
                                 modifier = Modifier.width(64.dp).height(94.dp).clip(RoundedCornerShape(10.dp)),
                                 contentScale = ContentScale.Crop
@@ -472,9 +477,9 @@ private fun PosterSection(
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.fillMaxWidth().height(posterHeight)
                         .clip(RoundedCornerShape(13.dp)).background(Color(0xFF202631))) {
-                        title.posterPath?.let { path ->
+                        (title.posterUrl ?: title.posterPath?.let { "https://image.tmdb.org/t/p/w342" + it })?.let { path ->
                             coil.compose.AsyncImage(
-                                model = "https://image.tmdb.org/t/p/w342" + path,
+                                model = path,
                                 contentDescription = title.title + " poster",
                                 modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
                             )
@@ -519,11 +524,11 @@ private fun GenreChips(genres: List<TmdbGenre>, accent: Color, onSelect: (TmdbGe
 @Composable
 private fun SearchScreen(
     modifier: Modifier, apiKey: String, watchlistStore: WatchlistStore,
-    appearance: AppearancePreferences
+    appearance: AppearancePreferences, providerStore: ProviderStore
 ) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
-    var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
+    var status by remember { mutableStateOf("Search TMDB and installed add-on catalogues.") }
     var loading by remember { mutableStateOf(false) }
     var selectedTitle by remember { mutableStateOf<TmdbTitle?>(null) }
     var mediaFilter by remember { mutableStateOf("All") }
@@ -545,22 +550,18 @@ private fun SearchScreen(
         )
         Button(
             onClick = {
-                if (apiKey.isBlank()) {
-                    status = "VoraPlay metadata service is unavailable."
-                } else {
-                    loading = true
-                    status = "Searching TMDB…"
-                    scope.launch {
-                        val searchTerm = query.trim().removePrefix("imdb:")
-                        val response = TmdbClient(apiKey).search(searchTerm)
-                        response.onSuccess {
-                            results = it
-                            status = if (it.isEmpty()) "No matching movie or series found." else "${it.size} results"
-                        }.onFailure {
-                            status = it.message ?: "Search failed."
-                        }
-                        loading = false
+                loading = true
+                status = "Searching TMDB and installed add-ons…"
+                scope.launch {
+                    val searchTerm = query.trim().removePrefix("imdb:")
+                    val tmdbResults = if (apiKey.isNotBlank()) TmdbClient(apiKey).search(searchTerm).getOrDefault(emptyList()) else emptyList()
+                    val addonResults = AddonCatalogClient.search(providerStore.all(), searchTerm)
+                    results = (tmdbResults + addonResults).distinctBy {
+                        it.addonManifestUrl?.let { url -> "$url|${it.addonItemId}" } ?: "${it.mediaType}:${it.id}"
                     }
+                    status = if (results.isEmpty()) "No matching titles found in TMDB or installed add-ons."
+                        else "${results.size} results · TMDB + add-ons"
+                    loading = false
                 }
             },
             enabled = query.isNotBlank() && !loading,
@@ -607,7 +608,7 @@ private fun SearchScreen(
             gridItems(filteredResults, key = { "${it.mediaType}-${it.id}" }) { item ->
                 GlassCard(Modifier.fillMaxWidth().clickable { selectedTitle = item }) {
                     AsyncImage(
-                        model = item.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
+                        model = item.posterUrl ?: item.posterPath?.let { "https://image.tmdb.org/t/p/w342$it" },
                         contentDescription = "${item.title} poster",
                         modifier = Modifier.fillMaxWidth().height(resultPosterHeight)
                             .clip(RoundedCornerShape(12.dp)).background(Color(0xFF252832)),
@@ -698,6 +699,20 @@ private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
                             provider.version?.let { Text("Version $it", color = Color.LightGray, fontSize = 12.sp) }
                             Text(provider.resources.joinToString().ifBlank { "No resources listed" },
                                 color = Color.LightGray, fontSize = 12.sp)
+                            Text(provider.catalogs.size.toString() + " catalogues · " +
+                                provider.catalogs.count { it.supportsSearch } + " searchable",
+                                color = Color(0xFFB7D7FF), fontSize = 11.sp)
+                            provider.catalogs.forEach { catalog ->
+                                Text("• " + catalog.name + " (" + catalog.type + ")" +
+                                    if (catalog.supportsSearch) " · Search" else "",
+                                    color = Color.LightGray, fontSize = 11.sp)
+                            }
+                            Text(provider.catalogs.size.toString() + " catalogues · " + provider.catalogs.count { it.supportsSearch } + " searchable",
+                                color = Color(0xFFB7D7FF), fontSize = 11.sp)
+                            provider.catalogs.forEach { catalog ->
+                                Text("• " + catalog.name + " (" + catalog.type + ")" + if (catalog.supportsSearch) " · Search" else "",
+                                    color = Color.LightGray, fontSize = 11.sp)
+                            }
                             TextButton(onClick = {
                                 store.remove(provider.id)
                                 providers = store.all()

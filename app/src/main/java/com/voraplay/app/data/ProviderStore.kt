@@ -9,60 +9,49 @@ class ProviderStore(context: Context) {
     private val prefs = context.getSharedPreferences("provider_registry", Context.MODE_PRIVATE)
 
     fun all(): List<ProviderManifest> {
-        val raw = prefs.getString("providers", "[]") ?: "[]"
-        val array = JSONArray(raw)
+        val array = JSONArray(prefs.getString("providers", "[]") ?: "[]")
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val resources = item.optJSONArray("resources") ?: JSONArray()
                 val types = item.optJSONArray("types") ?: JSONArray()
-                val idPrefixes = item.optJSONArray("idPrefixes") ?: JSONArray()
-                add(
-                    ProviderManifest(
-                        id = item.optString("id"),
-                        name = item.optString("name"),
-                        version = item.optString("version").takeIf(String::isNotBlank),
-                        description = item.optString("description").takeIf(String::isNotBlank),
-                        resources = buildList {
-                            for (j in 0 until resources.length()) add(resources.optString(j))
-                        },
-                        manifestUrl = item.optString("manifestUrl"),
-                        types = buildList {
-                            for (j in 0 until types.length()) add(types.optString(j))
-                        },
-                        idPrefixes = buildList {
-                            for (j in 0 until idPrefixes.length()) add(idPrefixes.optString(j))
+                val prefixes = item.optJSONArray("idPrefixes") ?: JSONArray()
+                val catalogs = item.optJSONArray("catalogs") ?: JSONArray()
+                add(ProviderManifest(
+                    id = item.optString("id"), name = item.optString("name"),
+                    version = item.optString("version").takeIf(String::isNotBlank),
+                    description = item.optString("description").takeIf(String::isNotBlank),
+                    resources = buildList { for (j in 0 until resources.length()) add(resources.optString(j)) },
+                    manifestUrl = item.optString("manifestUrl"),
+                    types = buildList { for (j in 0 until types.length()) add(types.optString(j)) },
+                    idPrefixes = buildList { for (j in 0 until prefixes.length()) add(prefixes.optString(j)) },
+                    catalogs = buildList {
+                        for (j in 0 until catalogs.length()) {
+                            val c = catalogs.optJSONObject(j) ?: continue
+                            add(ProviderCatalog(c.optString("type"), c.optString("id"), c.optString("name"), c.optBoolean("supportsSearch")))
                         }
-                    )
-                )
+                    }
+                ))
             }
         }
     }
 
     fun save(manifest: ProviderManifest) {
-        val existing = all().filterNot { it.id == manifest.id }.toMutableList()
-        existing += manifest
-        persist(existing)
+        persist(all().filterNot { it.id == manifest.id } + manifest)
     }
-
-    fun remove(id: String) {
-        persist(all().filterNot { it.id == id })
-    }
+    fun remove(id: String) { persist(all().filterNot { it.id == id }) }
 
     private fun persist(providers: List<ProviderManifest>) {
         val array = JSONArray()
-        providers.forEach { provider ->
-            array.put(
-                JSONObject()
-                    .put("id", provider.id)
-                    .put("name", provider.name)
-                    .put("version", provider.version)
-                    .put("description", provider.description)
-                    .put("resources", JSONArray(provider.resources))
-                    .put("manifestUrl", provider.manifestUrl)
-                    .put("types", JSONArray(provider.types))
-                    .put("idPrefixes", JSONArray(provider.idPrefixes))
-            )
+        providers.forEach { p ->
+            val catalogs = JSONArray()
+            p.catalogs.forEach { c ->
+                catalogs.put(JSONObject().put("type", c.type).put("id", c.id).put("name", c.name).put("supportsSearch", c.supportsSearch))
+            }
+            array.put(JSONObject().put("id", p.id).put("name", p.name).put("version", p.version)
+                .put("description", p.description).put("resources", JSONArray(p.resources))
+                .put("manifestUrl", p.manifestUrl).put("types", JSONArray(p.types))
+                .put("idPrefixes", JSONArray(p.idPrefixes)).put("catalogs", catalogs))
         }
         prefs.edit().putString("providers", array.toString()).apply()
     }

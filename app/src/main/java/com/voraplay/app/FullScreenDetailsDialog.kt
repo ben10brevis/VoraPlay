@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: WatchlistStore, onDismiss: () -> Unit) {
     var details by remember(title, apiKey) { mutableStateOf<TmdbDetails?>(null) }
+    var addonMeta by remember(title) { mutableStateOf<AddonMeta?>(null) }
     var loading by remember(title, apiKey) { mutableStateOf(false) }
     var error by remember(title, apiKey) { mutableStateOf<String?>(null) }
     var saved by remember(title) { mutableStateOf(watchlistStore.contains(title)) }
@@ -41,12 +42,18 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(title, apiKey) {
-        if (apiKey.isNotBlank()) {
+        if (title.addonManifestUrl != null && title.addonItemId != null) {
+            loading = true
+            AddonCatalogClient.fetchMeta(title.addonManifestUrl, title.addonType ?: if (title.mediaType == "tv") "series" else "movie", title.addonItemId)
+                .onSuccess { addonMeta = it }
+                .onFailure { error = it.message ?: "Could not load add-on metadata." }
+            loading = false
+        } else if (apiKey.isNotBlank()) {
             loading = true
             TmdbClient(apiKey).details(title).onSuccess { details = it }
                 .onFailure { error = it.message ?: "Could not load title details." }
             loading = false
-        } else error = "Add your TMDB API key in Settings to load full details."
+        } else error = "Metadata is unavailable for this title."
     }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -62,8 +69,8 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        title.backdropPath?.let { path ->
-                            AsyncImage(model = "https://image.tmdb.org/t/p/w1280$path",
+                        (addonMeta?.background ?: title.backdropUrl ?: title.backdropPath?.let { "https://image.tmdb.org/t/p/w1280$it" })?.let { path ->
+                            AsyncImage(model = path,
                                 contentDescription = "Backdrop for ${title.title}",
                                 modifier = Modifier.fillMaxWidth().height(220.dp).padding(horizontal = 14.dp)
                                     .clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
@@ -76,7 +83,13 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                                 if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
                                 .joinToString("  ·  "), color = Color(0xFFB7D7FF), fontSize = 12.sp)
                             details?.tagline?.let { Text("“$it”", color = Color.LightGray, fontSize = 13.sp) }
-                            title.overview?.let { Text(it, color = Color(0xFFD0D3DA), fontSize = 14.sp, lineHeight = 21.sp) }
+                            (addonMeta?.description ?: title.overview)?.let { Text(it, color = Color(0xFFD0D3DA), fontSize = 14.sp, lineHeight = 21.sp) }
+                            addonMeta?.let { meta ->
+                                if (meta.genres.isNotEmpty()) Text("GENRES  ·  " + meta.genres.joinToString("  /  "), color = Color(0xFFB7D7FF), fontSize = 11.sp)
+                                meta.runtime?.let { Text("Runtime  ·  $it", fontSize = 12.sp) }
+                                if (meta.directors.isNotEmpty()) Text("Director  ·  " + meta.directors.joinToString(), fontSize = 12.sp)
+                                if (meta.cast.isNotEmpty()) Text("Cast  ·  " + meta.cast.take(8).joinToString(), fontSize = 12.sp)
+                            }
                             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
                             details?.let { info ->
@@ -145,7 +158,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             }
                         }
                     }
-                    item { Text("Metadata and artwork provided by TMDB.", Modifier.padding(horizontal = 20.dp),
+                    item { Text(if (title.addonManifestUrl != null) "Metadata provided by installed add-on." else "Metadata and artwork provided by TMDB.", Modifier.padding(horizontal = 20.dp),
                         color = Color.Gray, fontSize = 10.sp) }
                 }
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -156,13 +169,19 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             sourceError = null
                             availableStreams = emptyList()
                             scope.launch {
-                                val imdbId = TmdbClient(apiKey).imdbId(title).getOrNull()
-                                if (imdbId == null) {
-                                    sourceError = "No IMDb ID was found for this title, so compatible add-ons cannot be queried."
-                                } else {
-                                    ProviderStreamClient.fetchStreams(providerStore.all(), title, imdbId)
+                                if (title.addonItemId != null) {
+                                    ProviderStreamClient.fetchStreamsForAddon(providerStore.all(), title)
                                         .onSuccess { availableStreams = it }
-                                        .onFailure { sourceError = it.message ?: "Could not load sources." }
+                                        .onFailure { sourceError = it.message ?: "Could not load add-on sources." }
+                                } else {
+                                    val imdbId = TmdbClient(apiKey).imdbId(title).getOrNull()
+                                    if (imdbId == null) {
+                                        sourceError = "No IMDb ID was found for this title, so compatible add-ons cannot be queried."
+                                    } else {
+                                        ProviderStreamClient.fetchStreams(providerStore.all(), title, imdbId)
+                                            .onSuccess { availableStreams = it }
+                                            .onFailure { sourceError = it.message ?: "Could not load sources." }
+                                    }
                                 }
                                 sourceLoading = false
                             }
