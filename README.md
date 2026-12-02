@@ -1,26 +1,27 @@
 # VoraPlay
 
-VoraPlay is a Kotlin + Jetpack Compose Android starter for movie and series discovery, with a Liquid Glass-inspired interface and customizable appearance.
+VoraPlay is a Kotlin + Jetpack Compose Android app starter for movie and series discovery, with a Liquid Glass-inspired interface and customizable appearance.
 
-## Current foundation
+## Current features
 
-- Compose navigation: Home, Search, Library, Plugins and Settings
-- Liquid Glass-inspired dark UI
-- Persistent appearance preference data layer (AndroidX DataStore)
-- TMDB multi-search client for movie and TV metadata\n- Poster-based search results with an in-app title detail dialog (Coil image loading)\n- IMDb ID lookup through TMDB Find API
-- HTTPS JSON manifest validator for provider metadata
-- Local provider registry for validated manifest metadata
+- Home, Search, Library, Plugins and Settings navigation
+- Liquid Glass-inspired dark interface and appearance preferences
+- TMDB trending, popular movies, popular series and genre discovery
+- Movie and series search, including IMDb ID lookup through TMDB
+- Poster artwork, ratings, year and synopsis previews
+- HTTPS JSON manifest metadata validation and local provider registry
+- TMDB API key entry in Settings, stored locally with Android Keystore-backed encrypted preferences
 
 ## Setup
 
-1. Open this repository in Android Studio (JDK 17+).
-2. Allow Gradle sync.
-3. Run the app configuration on an Android device or emulator.
-4. TMDB metadata search requires your own TMDB API key. The client accepts it at runtime; the API-key settings UI is still to be connected.
+1. Open the repository in Android Studio with JDK 17+.
+2. Allow Gradle sync and run the app on an Android device or emulator.
+3. Create a TMDB API key in your TMDB account's API settings.
+4. Open VoraPlay → Settings → Metadata and enter your key. It is stored encrypted on the device; do not put it in source code or commit it to GitHub.
 
 ## Current limitations
 
-This is an in-progress starter, not a finished streaming client. The metadata client and persistence/provider data layers are foundations that still need to be connected to their Compose screens and covered by tests. Catalogue pagination, a full home discovery feed, persistent secure TMDB-key storage, and Media3 playback remain future milestones. Poster loading and title detail previews are now connected to the search results.
+This is an in-progress discovery app, not a finished streaming client. Full cast/crew detail pages, a persistent watchlist, catalogue pagination, and playback integration are still under development.
 
 The manifest validator reads HTTPS JSON metadata only. It does not execute remote JavaScript, fetch provider stream results, or resolve/play stream URLs. Integrate only providers and playback sources you are authorized to access. Review provider permissions, privacy practices, and content rights before enabling any integration.
 
@@ -29,4 +30,5 @@ The manifest validator reads HTTPS JSON metadata only. It does not execute remot
 - Kotlin
 - Jetpack Compose / Material 3
 - AndroidX DataStore Preferences
+- AndroidX Security Crypto
 - TMDB API (user-supplied key)
