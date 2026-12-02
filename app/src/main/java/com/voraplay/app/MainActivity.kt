@@ -335,6 +335,13 @@ private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: Wat
     var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
     var loading by remember { mutableStateOf(false) }
     var selectedTitle by remember { mutableStateOf<TmdbTitle?>(null) }
+    var mediaFilter by remember { mutableStateOf("All") }
+    var yearFilter by remember { mutableStateOf("") }
+    val filteredResults = results.filter { item ->
+        (mediaFilter == "All" || (mediaFilter == "Movies" && item.mediaType == "movie") ||
+            (mediaFilter == "Series" && item.mediaType == "tv")) &&
+            (yearFilter.isBlank() || item.year == yearFilter)
+    }
     val scope = rememberCoroutineScope()
 
     Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -374,8 +381,23 @@ private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: Wat
             Text(if (loading) "Searching" else "Search titles")
         }
         Text(status, color = Color.LightGray, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("All", "Movies", "Series").forEach { option ->
+                FilterChip(selected = mediaFilter == option, onClick = { mediaFilter = option },
+                    label = { Text(option) })
+            }
+        }
+        OutlinedTextField(
+            value = yearFilter,
+            onValueChange = { value -> yearFilter = value.filter(Char::isDigit).take(4) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Filter by release year") },
+            placeholder = { Text("e.g. 2026") },
+            singleLine = true
+        )
+        Text("${filteredResults.size} matching titles", color = Color.Gray, fontSize = 11.sp)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(results, key = { "${it.mediaType}-${it.id}" }) { item ->
+            items(filteredResults, key = { "${it.mediaType}-${it.id}" }) { item ->
                 GlassCard(Modifier.fillMaxWidth().clickable { selectedTitle = item }) {
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         if (item.posterPath != null) {

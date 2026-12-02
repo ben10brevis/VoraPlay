@@ -142,7 +142,7 @@ class TmdbClient(private val apiKey: String) {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
-                val json = request("https://api.themoviedb.org/3/tv/\${title.id}/season/$seasonNumber?api_key=$apiKey")
+                val json = request("https://api.themoviedb.org/3/tv/${title.id}/season/$seasonNumber?api_key=$apiKey")
                 val array = json.optJSONArray("episodes")
                 buildList {
                     if (array != null) for (i in 0 until array.length()) {

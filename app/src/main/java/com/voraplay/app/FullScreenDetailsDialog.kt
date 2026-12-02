@@ -56,7 +56,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                     item {
                         title.backdropPath?.let { path ->
                             AsyncImage(model = "https://image.tmdb.org/t/p/w1280$path",
-                                contentDescription = "Backdrop for \${title.title}",
+                                contentDescription = "Backdrop for ${title.title}",
                                 modifier = Modifier.fillMaxWidth().height(220.dp).padding(horizontal = 14.dp)
                                     .clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop)
                         }
@@ -65,14 +65,14 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(title.title, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
                             Text(listOfNotNull(title.year, title.mediaType.uppercase(),
-                                if (title.voteAverage > 0) "★ \${"%.1f".format(title.voteAverage)} / 10" else null)
+                                if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
                                 .joinToString("  ·  "), color = Color(0xFFB7D7FF), fontSize = 12.sp)
                             details?.tagline?.let { Text("“$it”", color = Color.LightGray, fontSize = 13.sp) }
                             title.overview?.let { Text(it, color = Color(0xFFD0D3DA), fontSize = 14.sp, lineHeight = 21.sp) }
                             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
                             details?.let { info ->
-                                if (info.genres.isNotEmpty()) Text("GENRES  ·  \${info.genres.joinToString("  /  ")}",
+                                if (info.genres.isNotEmpty()) Text("GENRES  ·  ${info.genres.joinToString("  /  ")}",
                                     color = Color(0xFFB7D7FF), fontSize = 11.sp)
                                 info.runtime?.let { Text("Runtime  ·  $it", fontSize = 12.sp) }
                                 info.status?.let { Text("Status  ·  $it", fontSize = 12.sp) }
@@ -102,7 +102,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Column(Modifier.weight(1f)) {
                                                     Text(season.name, fontWeight = FontWeight.SemiBold)
-                                                    Text("\${season.episodeCount} episodes", color = Color.LightGray, fontSize = 11.sp)
+                                                    Text("${season.episodeCount} episodes", color = Color.LightGray, fontSize = 11.sp)
                                                 }
                                                 TextButton(onClick = {
                                                     selectedSeason = season.seasonNumber
@@ -121,7 +121,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                                                 episodes.forEach { episode ->
                                                     HorizontalDivider(color = Color(0x30FFFFFF))
                                                     Column(Modifier.padding(vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                        Text("E\${episode.episodeNumber}. \${episode.name}", fontSize = 12.sp,
+                                                        Text("E${episode.episodeNumber}. ${episode.name}", fontSize = 12.sp,
                                                             fontWeight = FontWeight.SemiBold)
                                                         Text(listOfNotNull(episode.airDate, episode.runtime?.let { "$it min" }).joinToString(" · "),
                                                             color = Color.Gray, fontSize = 10.sp)
