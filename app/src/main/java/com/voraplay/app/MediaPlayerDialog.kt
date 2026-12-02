@@ -21,8 +21,6 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import androidx.media3.exoplayer.source.MediaSourceEventListener.LoadEventInfo
-import androidx.media3.exoplayer.source.MediaSourceEventListener.MediaLoadData
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -79,13 +77,13 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                     }
                 })
                 addAnalyticsListener(object : AnalyticsListener {
-                    override fun onLoadCompleted(
+                    override fun onBandwidthEstimate(
                         eventTime: AnalyticsListener.EventTime,
-                        loadEventInfo: LoadEventInfo,
-                        mediaLoadData: MediaLoadData
+                        totalLoadTimeMs: Int,
+                        totalBytesLoaded: Long,
+                        bitrateEstimate: Long
                     ) {
-                        val elapsed = loadEventInfo.loadDurationMs.coerceAtLeast(1)
-                        val mbps = loadEventInfo.bytesLoaded.toDouble() * 8.0 / elapsed / 1000.0
+                        val mbps = bitrateEstimate.coerceAtLeast(0L).toDouble() / 1_000_000.0
                         networkSpeedMbps = String.format(java.util.Locale.US, "%.1f Mbps", mbps)
                     }
                 })
