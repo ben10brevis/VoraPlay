@@ -14,7 +14,16 @@ data class TmdbTitle(
     val year: String?,
     val overview: String?,
     val posterPath: String?,
-    val mediaType: String
+    val mediaType: String,
+    val voteAverage: Double = 0.0,
+    val backdropPath: String? = null
+)
+
+data class TmdbHomeData(
+    val trending: List<TmdbTitle>,
+    val popularMovies: List<TmdbTitle>,
+    val popularSeries: List<TmdbTitle>,
+    val genres: List<String>
 )
 
 /**
@@ -22,6 +31,42 @@ data class TmdbTitle(
  * Supply the user's own TMDB API key at runtime. Metadata only; no stream resolution.
  */
 class TmdbClient(private val apiKey: String) {
+    suspend fun discover(): Result<TmdbHomeData> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
+            val trending = parseTitles(request("https://api.themoviedb.org/3/trending/all/week?api_key=$apiKey"), null)
+            val movies = parseTitles(request("https://api.themoviedb.org/3/movie/popular?api_key=$apiKey&language=en-US&page=1"), "movie")
+            val series = parseTitles(request("https://api.themoviedb.org/3/tv/popular?api_key=$apiKey&language=en-US&page=1"), "tv")
+            val genreJson = request("https://api.themoviedb.org/3/genre/movie/list?api_key=$apiKey&language=en-US")
+            val arr = genreJson.optJSONArray("genres")
+            val genres = buildList {
+                if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.optString("name")
+                    ?.takeIf { it.isNotBlank() }?.let { add(it) }
+            }
+            TmdbHomeData(trending, movies, series, genres)
+        }
+    }
+
+    private fun parseTitles(json: JSONObject, fixedMedia: String?): List<TmdbTitle> {
+        val arr = json.optJSONArray("results") ?: return emptyList()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val media = fixedMedia ?: item.optString("media_type")
+                if (media != "movie" && media != "tv") continue
+                val title = item.optString(if (media == "movie") "title" else "name")
+                val date = item.optString(if (media == "movie") "release_date" else "first_air_date")
+                if (title.isBlank()) continue
+                add(TmdbTitle(item.optInt("id"), null, title,
+                    date.takeIf { it.length >= 4 }?.take(4),
+                    item.optString("overview").takeIf { it.isNotBlank() },
+                    item.optString("poster_path").takeIf { it.isNotBlank() }, media,
+                    item.optDouble("vote_average", 0.0),
+                    item.optString("backdrop_path").takeIf { it.isNotBlank() }))
+            }
+        }
+    }
+
     suspend fun search(query: String): Result<List<TmdbTitle>> =
         withContext(Dispatchers.IO) {
             runCatching {
