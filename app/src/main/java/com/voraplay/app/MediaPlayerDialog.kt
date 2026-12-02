@@ -20,9 +20,12 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
+
+private const val DISPLAY_BUFFER_TARGET_MS = 30_000L
 
 @Composable
 fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
@@ -30,11 +33,11 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
     var playbackError by remember(streamUrl) { mutableStateOf<String?>(null) }
     var playbackState by remember(streamUrl) { mutableIntStateOf(Player.STATE_IDLE) }
     var bufferedPercent by remember(streamUrl) { mutableIntStateOf(0) }
+    var bufferedSeconds by remember(streamUrl) { mutableIntStateOf(0) }
+    var networkSpeedMbps by remember(streamUrl) { mutableStateOf("—") }
+    var isPlaying by remember(streamUrl) { mutableStateOf(false) }
 
     val exoPlayer = remember(streamUrl) {
-        // Use the normal Android HTTP stack with generous timeouts and a larger
-        // forward buffer. This lets the player consume a high-bitrate stream
-        // without imposing an artificial low-bandwidth cap.
         val httpFactory = DefaultHttpDataSource.Factory()
             .setConnectTimeoutMs(30_000)
             .setReadTimeoutMs(60_000)
@@ -42,12 +45,7 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
             .setUserAgent("VoraPlay-Android")
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                30_000,  // minimum buffer
-                120_000, // maximum buffer
-                2_500,   // start playback once enough data is ready
-                5_000    // rebuffer threshold
-            )
+            .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -60,9 +58,10 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
                         playbackState = state
-                        if (state == Player.STATE_READY) bufferedPercent = 100
                     }
-
+                    override fun onIsPlayingChanged(playing: Boolean) {
+                        isPlaying = playing
+                    }
                     override fun onPlayerError(error: PlaybackException) {
                         playbackError = buildString {
                             append(error.errorCodeName)
@@ -77,19 +76,31 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                         }
                     }
                 })
+                addAnalyticsListener(object : AnalyticsListener {
+                    override fun onLoadCompleted(
+                        eventTime: AnalyticsListener.EventTime,
+                        loadEventInfo: AnalyticsListener.LoadEventInfo,
+                        mediaLoadData: AnalyticsListener.MediaLoadData
+                    ) {
+                        val elapsed = loadEventInfo.loadDurationMs.coerceAtLeast(1)
+                        val mbps = loadEventInfo.bytesLoaded.toDouble() * 8.0 / elapsed / 1000.0
+                        networkSpeedMbps = String.format(java.util.Locale.US, "%.1f Mbps", mbps)
+                    }
+                })
                 prepare()
                 playWhenReady = true
             }
     }
 
-    // ExoPlayer's buffered percentage is a playback-buffer estimate, not a
-    // whole-file download percentage (the app streams instead of downloading
-    // multi-gigabyte files before playback).
     LaunchedEffect(exoPlayer) {
         while (true) {
-            bufferedPercent = exoPlayer.bufferedPercentage.coerceIn(0, 100)
+            val aheadMs = (exoPlayer.bufferedPosition - exoPlayer.currentPosition).coerceAtLeast(0L)
+            bufferedSeconds = (aheadMs / 1000L).toInt()
+            bufferedPercent = ((aheadMs * 100L) / DISPLAY_BUFFER_TARGET_MS)
+                .toInt().coerceIn(0, 100)
             playbackState = exoPlayer.playbackState
-            delay(300)
+            isPlaying = exoPlayer.isPlaying
+            delay(350)
         }
     }
 
@@ -108,16 +119,13 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
         ) {
             Column(
                 Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                        Text(
-                            "VoraPlay · Private Telegram Library",
-                            color = Color.LightGray,
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                        Text("VoraPlay · Private Telegram Library", color = Color.LightGray,
+                            style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Close player")
@@ -144,46 +152,49 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                             if (view.player !== exoPlayer) view.player = exoPlayer
                             view.useController = true
                             view.keepScreenOn = true
-                            view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                         },
                         modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                     )
-
-                    if (playbackState == Player.STATE_BUFFERING || playbackState == Player.STATE_IDLE) {
-                        Column(
-                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator(color = Color(0xFF9D91FF))
-                            Text(
-                                if (bufferedPercent > 0) "Loading video · $bufferedPercent% buffered"
-                                else "Connecting to Telegram · buffering video…",
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            LinearProgressIndicator(
-                                progress = { bufferedPercent / 100f },
-                                modifier = Modifier.fillMaxWidth(0.72f),
-                                color = Color(0xFF9D91FF),
-                                trackColor = Color(0xFF34313F)
-                            )
-                        }
+                    if (!isPlaying && playbackError == null) {
+                        CircularProgressIndicator(color = Color(0xFF9D91FF))
                     }
                 }
 
-                playbackError?.let {
-                    Text(
-                        "Playback failed: $it",
-                        color = Color(0xFFFFB4AB),
-                        style = MaterialTheme.typography.bodySmall
+                // Always visible: unlike ExoPlayer.bufferedPercentage (which can
+                // remain zero for unknown-duration media), this measures seconds
+                // buffered ahead of the current playback position.
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            when {
+                                playbackError != null -> "Playback error"
+                                isPlaying -> "Playing"
+                                playbackState == Player.STATE_BUFFERING -> "Loading video"
+                                playbackState == Player.STATE_READY -> "Ready · waiting for video"
+                                else -> "Connecting to Telegram"
+                            },
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text("$bufferedPercent% · ${bufferedSeconds}s buffered",
+                            color = Color(0xFFBDB4FF),
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    LinearProgressIndicator(
+                        progress = { bufferedPercent / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color(0xFF9D91FF),
+                        trackColor = Color(0xFF34313F)
                     )
+                    Text("Incoming stream: $networkSpeedMbps",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.labelSmall)
                 }
 
-                Text(
-                    "Streaming · up to 120 seconds of forward buffering",
-                    color = Color(0xFF9D91FF),
-                    style = MaterialTheme.typography.labelSmall
-                )
+                playbackError?.let {
+                    Text("Playback failed: $it", color = Color(0xFFFFB4AB),
+                        style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
