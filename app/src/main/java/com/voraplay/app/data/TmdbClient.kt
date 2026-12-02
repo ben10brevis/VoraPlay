@@ -32,11 +32,14 @@ data class TmdbDetails(
     val seasons: List<TmdbSeason> = emptyList()
 )
 
+data class TmdbGenre(val id: Int, val name: String)
+data class TmdbGenreResults(val movies: List<TmdbTitle>, val series: List<TmdbTitle>)
+
 data class TmdbHomeData(
     val trending: List<TmdbTitle>,
     val popularMovies: List<TmdbTitle>,
     val popularSeries: List<TmdbTitle>,
-    val genres: List<String>
+    val genres: List<TmdbGenre>
 )
 
 /**
@@ -53,10 +56,22 @@ class TmdbClient(private val apiKey: String) {
             val genreJson = request("https://api.themoviedb.org/3/genre/movie/list?api_key=$apiKey&language=en-US")
             val arr = genreJson.optJSONArray("genres")
             val genres = buildList {
-                if (arr != null) for (i in 0 until arr.length()) arr.optJSONObject(i)?.optString("name")
-                    ?.takeIf { it.isNotBlank() }?.let { add(it) }
+                if (arr != null) for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val name = item.optString("name")
+                    if (name.isNotBlank()) add(TmdbGenre(item.optInt("id"), name))
+                }
             }
             TmdbHomeData(trending, movies, series, genres)
+        }
+    }
+
+    suspend fun discoverByGenre(genreId: Int): Result<TmdbGenreResults> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
+            val movies = request("https://api.themoviedb.org/3/discover/movie?api_key=$apiKey&with_genres=$genreId&sort_by=popularity.desc")
+            val series = request("https://api.themoviedb.org/3/discover/tv?api_key=$apiKey&with_genres=$genreId&sort_by=popularity.desc")
+            TmdbGenreResults(parseTitles(movies, "movie"), parseTitles(series, "tv"))
         }
     }
 

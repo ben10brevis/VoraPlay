@@ -134,6 +134,20 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
     var status by remember { mutableStateOf("Add a TMDB API key in Settings to load discovery.") }
     var loading by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<TmdbTitle?>(null) }
+    var selectedGenre by remember { mutableStateOf<TmdbGenre?>(null) }
+    var genreResults by remember { mutableStateOf<TmdbGenreResults?>(null) }
+    var genreLoading by remember { mutableStateOf(false) }
+    var genreError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedGenre?.id, apiKey) {
+        val genre = selectedGenre ?: return@LaunchedEffect
+        if (apiKey.isNotBlank()) {
+            genreLoading = true
+            genreError = null
+            TmdbClient(apiKey).discoverByGenre(genre.id).onSuccess { genreResults = it }
+                .onFailure { genreError = it.message ?: "Could not load this genre." }
+            genreLoading = false
+        }
+    }
     LaunchedEffect(apiKey) {
         if (apiKey.isNotBlank()) {
             loading = true
@@ -164,8 +178,29 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (status.isNotBlank()) item { Text(status, color = Color.LightGray, fontSize = 13.sp) }
         data?.let { d ->
+            selectedGenre?.let { genre ->
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()) {
+                            Text("${genre.name} picks", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { selectedGenre = null; genreResults = null }) { Text("Clear") }
+                        }
+                        if (genreLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        genreError?.let { Text(it, color = Color.LightGray, fontSize = 12.sp) }
+                        genreResults?.let { result ->
+                            PosterSection("Movies", result.movies, accent) { selected = it }
+                            PosterSection("Series", result.series, accent) { selected = it }
+                            if (result.movies.isEmpty() && result.series.isEmpty()) {
+                                Text("No titles found for this genre.", color = Color.Gray)
+                            }
+                        }
+                    }
+                }
+            }
             item { PosterSection("Trending this week", d.trending, accent) { selected = it } }
-            item { GenreChips(d.genres, accent) }
+            item { GenreChips(d.genres, accent) { genre -> selectedGenre = genre } }
             item { PosterSection("Popular movies", d.popularMovies, accent) { selected = it } }
             item { PosterSection("Popular series", d.popularSeries, accent) { selected = it } }
             item { Text("Discovery metadata and artwork provided by TMDB.", color = Color.Gray, fontSize = 11.sp) }
@@ -313,14 +348,15 @@ private fun PosterSection(heading: String, titles: List<TmdbTitle>, accent: Colo
 }
 
 @Composable
-private fun GenreChips(genres: List<String>, accent: Color) {
+private fun GenreChips(genres: List<TmdbGenre>, accent: Color, onSelect: (TmdbGenre) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Browse genres", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(genres, key = { it }) { genre ->
+            items(genres, key = { it.id }) { genre ->
                 Surface(shape = RoundedCornerShape(50), color = accent.copy(alpha = 0.13f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.35f))) {
-                    Text(genre, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                    modifier = Modifier.clickable { onSelect(genre) }) {
+                    Text(genre.name, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         color = accent, fontSize = 12.sp)
                 }
             }
@@ -586,21 +622,31 @@ private fun SettingsScreen(
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 SectionLabel("BROWSING")
-                SettingChoice("Poster size", "Balanced",
-                    listOf("Compact", "Balanced", "Large")) {}
-                SettingChoice("Grid columns", "Adaptive",
-                    listOf("Adaptive", "2 columns", "3 columns", "4 columns")) {}
-                SettingChoice("Default catalogue", "Popular",
-                    listOf("Popular", "Trending", "Top rated", "Recently added")) {}
+                SettingChoice("Poster size", appearance.posterSize,
+                    listOf("Compact", "Balanced", "Large")) {
+                    update { old -> old.copy(posterSize = it) }
+                }
+                SettingChoice("Grid columns", appearance.gridColumns,
+                    listOf("Adaptive", "2 columns", "3 columns", "4 columns")) {
+                    update { old -> old.copy(gridColumns = it) }
+                }
+                SettingChoice("Default catalogue", appearance.defaultCatalogue,
+                    listOf("Popular", "Trending", "Top rated", "Recently added")) {
+                    update { old -> old.copy(defaultCatalogue = it) }
+                }
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 SectionLabel("PLAYBACK")
-                SettingChoice("Preferred quality", "Auto",
-                    listOf("Auto", "2160p", "1080p", "720p")) {}
-                SettingChoice("Default player", "Built-in",
-                    listOf("Built-in", "External player")) {}
+                SettingChoice("Preferred quality", appearance.preferredQuality,
+                    listOf("Auto", "2160p", "1080p", "720p")) {
+                    update { old -> old.copy(preferredQuality = it) }
+                }
+                SettingChoice("Default player", appearance.defaultPlayer,
+                    listOf("Built-in", "External player")) {
+                    update { old -> old.copy(defaultPlayer = it) }
+                }
                 Text("Playback settings are UI preferences only until Media3 integration is added.",
                     color = Color.Gray, fontSize = 11.sp)
             }
