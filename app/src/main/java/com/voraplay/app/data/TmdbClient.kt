@@ -18,10 +18,7 @@ data class TmdbTitle(
     val voteAverage: Double = 0.0,
     val backdropPath: String? = null,
     val posterUrl: String? = null,
-    val backdropUrl: String? = null,
-    val addonItemId: String? = null,
-    val addonManifestUrl: String? = null,
-    val addonType: String? = null
+    val backdropUrl: String? = null
 )
 
 
