@@ -1,0 +1,6 @@
+name = "voraplay-tmdb"
+main = "worker.ts"
+compatibility_date = "2026-12-02"
+
+[observability]
+enabled = true
