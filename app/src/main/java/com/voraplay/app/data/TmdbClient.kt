@@ -60,7 +60,7 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
                 "movie"
             )
             val otherSouthIndian = parseTitles(
-                request("$baseUrl/3/discover/movie?with_original_language=ta|ml|kn&sort_by=popularity.desc&language=en-US&page=1"),
+                request("$baseUrl/3/discover/movie?with_original_language=ta%7Cml%7Ckn&sort_by=popularity.desc&language=en-US&page=1"),
                 "movie"
             )
             val teluguIds = telugu.map { it.id }.toSet()
@@ -85,7 +85,7 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
         runCatching {
             require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
             val movies = request(
-                "$baseUrl/3/discover/movie?with_genres=$genreId&with_original_language=te|ta|ml|kn&sort_by=popularity.desc&language=en-US"
+                "$baseUrl/3/discover/movie?with_genres=$genreId&with_original_language=te|ta%7Cml%7Ckn&sort_by=popularity.desc&language=en-US"
             )
             TmdbGenreResults(parseTitles(movies, "movie"), emptyList())
         }
