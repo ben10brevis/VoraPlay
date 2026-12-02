@@ -677,10 +677,6 @@ private fun SettingsScreen(
                     listOf("Auto", "2160p", "1080p", "720p")) {
                     update { old -> old.copy(preferredQuality = it) }
                 }
-                SettingChoice("Default player", appearance.defaultPlayer,
-                    listOf("Built-in", "External player")) {
-                    update { old -> old.copy(defaultPlayer = it) }
-                }
                 Text("VoraPlay uses its built-in Media3 player for your connected Telegram documents.",
                     color = Color.Gray, fontSize = 11.sp)
             }
