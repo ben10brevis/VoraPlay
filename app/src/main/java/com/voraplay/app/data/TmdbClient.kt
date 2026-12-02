@@ -19,6 +19,16 @@ data class TmdbTitle(
     val backdropPath: String? = null
 )
 
+
+data class TmdbPerson(val name: String, val role: String)
+data class TmdbDetails(
+    val genres: List<String>,
+    val runtime: String?,
+    val people: List<TmdbPerson>,
+    val status: String?,
+    val tagline: String?
+)
+
 data class TmdbHomeData(
     val trending: List<TmdbTitle>,
     val popularMovies: List<TmdbTitle>,
@@ -64,6 +74,54 @@ class TmdbClient(private val apiKey: String) {
                     item.optDouble("vote_average", 0.0),
                     item.optString("backdrop_path").takeIf { it.isNotBlank() }))
             }
+        }
+    }
+
+
+    suspend fun details(title: TmdbTitle): Result<TmdbDetails> = withContext(Dispatchers.IO) {
+        runCatching {
+            require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
+            val endpoint = if (title.mediaType == "tv") "tv" else "movie"
+            val json = request("https://api.themoviedb.org/3/$endpoint/${title.id}?api_key=$apiKey&append_to_response=credits")
+            val genresArray = json.optJSONArray("genres")
+            val genres = buildList {
+                if (genresArray != null) for (i in 0 until genresArray.length()) {
+                    genresArray.optJSONObject(i)?.optString("name")?.takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            val runtime = if (title.mediaType == "tv") {
+                val episodes = json.optJSONArray("episode_run_time")
+                if (episodes != null && episodes.length() > 0) episodes.optInt(0).takeIf { it > 0 }?.let { "$it min / episode" } else null
+            } else json.optInt("runtime").takeIf { it > 0 }?.let { "$it min" }
+            val people = mutableListOf<TmdbPerson>()
+            val credits = json.optJSONObject("credits")
+            val cast = credits?.optJSONArray("cast")
+            if (cast != null) for (i in 0 until minOf(cast.length(), 8)) {
+                val person = cast.optJSONObject(i) ?: continue
+                val name = person.optString("name")
+                val role = person.optString("character")
+                if (name.isNotBlank()) people += TmdbPerson(name, role.takeIf { it.isNotBlank() } ?: "Cast")
+            }
+            val crew = credits?.optJSONArray("crew")
+            if (crew != null) {
+                val wanted = if (title.mediaType == "tv") setOf("Executive Producer", "Creator") else setOf("Director", "Writer")
+                for (i in 0 until crew.length()) {
+                    val person = crew.optJSONObject(i) ?: continue
+                    val job = person.optString("job")
+                    val name = person.optString("name")
+                    if (job in wanted && name.isNotBlank() && people.none { it.name == name }) {
+                        people.add(0, TmdbPerson(name, job))
+                        if (people.size >= 12) break
+                    }
+                }
+            }
+            TmdbDetails(
+                genres = genres,
+                runtime = runtime,
+                people = people,
+                status = json.optString("status").takeIf { it.isNotBlank() },
+                tagline = json.optString("tagline").takeIf { it.isNotBlank() }
+            )
         }
     }
 
