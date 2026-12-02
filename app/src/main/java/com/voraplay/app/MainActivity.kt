@@ -179,8 +179,8 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
     }
     selected?.let { title ->
         TitleDetailsDialog(title, apiKey, watchlistStore) { selected = null }
+    }
 }
-
 
 @Composable
 private fun TitleDetailsDialog(
