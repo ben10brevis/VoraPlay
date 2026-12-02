@@ -408,7 +408,7 @@ private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: Wat
         }
         selectedTitle?.let { selected ->
             TitleDetailsDialog(selected, apiKey, watchlistStore) { selectedTitle = null }
-
+        }
     }
 }
 
