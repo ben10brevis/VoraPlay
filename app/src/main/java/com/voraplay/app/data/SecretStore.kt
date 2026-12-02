@@ -19,4 +19,16 @@ class SecretStore(context: Context) {
     fun setTmdbApiKey(value: String) {
         preferences.edit().putString("tmdb_api_key", value.trim()).apply()
     }
+
+    fun getFileBotBaseUrl(): String = preferences.getString("filebot_base_url", "").orEmpty()
+
+    fun setFileBotBaseUrl(value: String) {
+        preferences.edit().putString("filebot_base_url", value.trim().trimEnd('/')).apply()
+    }
+
+    fun getFileBotApiKey(): String = preferences.getString("filebot_api_key", "").orEmpty()
+
+    fun setFileBotApiKey(value: String) {
+        preferences.edit().putString("filebot_api_key", value.trim()).apply()
+    }
 }
