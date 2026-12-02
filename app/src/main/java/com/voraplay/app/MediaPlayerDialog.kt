@@ -38,11 +38,11 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(0.dp),
             color = Color(0xFF090B10)
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
@@ -57,14 +57,15 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                         view.player = exoPlayer
                         view.useController = true
                         view.keepScreenOn = true
+                        view.resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     },
-                    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    modifier = Modifier.fillMaxWidth().weight(1f).wrapContentHeight(Alignment.CenterVertically)
                 )
                 playbackError?.let {
                     Text(it, color = Color(0xFFFFB4AB), style = MaterialTheme.typography.labelSmall)
                 }
-                Text("Streaming your authorized Telegram document with range-based playback.",
-                    color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                Text("VoraPlay Player  ·  Telegram Library",
+                    color = Color(0xFF9D91FF), style = MaterialTheme.typography.labelSmall)
             }
         }
     }
