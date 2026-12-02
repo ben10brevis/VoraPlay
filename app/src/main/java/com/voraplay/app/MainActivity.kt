@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
@@ -621,6 +622,11 @@ private fun SettingsScreen(
     appearance: AppearancePreferences,
     update: ((AppearancePreferences) -> AppearancePreferences) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val secrets = remember(context) { SecretStore(context) }
+    var fileBotUrl by remember { mutableStateOf(secrets.getFileBotBaseUrl()) }
+    var fileBotKey by remember { mutableStateOf(secrets.getFileBotApiKey()) }
+    var connectionStatus by remember { mutableStateOf("") }
     LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -675,12 +681,42 @@ private fun SettingsScreen(
                     listOf("Built-in", "External player")) {
                     update { old -> old.copy(defaultPlayer = it) }
                 }
-                Text("Playback settings are UI preferences only until Media3 integration is added.",
+                Text("VoraPlay uses its built-in Media3 player for your connected Telegram documents.",
                     color = Color.Gray, fontSize = 11.sp)
             }
         }
         item {
-            Text("VoraPlay 0.3.0 · Development build",
+            GlassCard(Modifier.fillMaxWidth()) {
+                SectionLabel("PRIVATE TELEGRAM LIBRARY")
+                Text("Connect your FileBot backend to search documents in your private Telegram channel.",
+                    color = Color.LightGray, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = fileBotUrl, onValueChange = { fileBotUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("FileBot backend HTTPS URL") },
+                    placeholder = { Text("https://your-filebot-service.example") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = fileBotKey, onValueChange = { fileBotKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("VoraPlay API key") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true
+                )
+                Button(onClick = {
+                    secrets.setFileBotBaseUrl(fileBotUrl)
+                    secrets.setFileBotApiKey(fileBotKey)
+                    connectionStatus = "Connection details saved securely on this device."
+                }, modifier = Modifier.fillMaxWidth()) { Text("Save Telegram connection") }
+                if (connectionStatus.isNotBlank()) Text(connectionStatus,
+                    color = Color(0xFF8BE0B2), fontSize = 11.sp)
+                Text("Set VORAPLAY_API_KEY on your FileBot host to the same key. Keep it private.",
+                    color = Color.Gray, fontSize = 10.sp)
+            }
+        }
+        item {
+            Text("VoraPlay 0.4.0 · Development build",
                 color = Color.Gray, modifier = Modifier.padding(bottom = 20.dp))
         }
     }
