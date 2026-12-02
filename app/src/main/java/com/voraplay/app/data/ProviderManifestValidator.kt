@@ -14,7 +14,8 @@ data class ProviderManifest(
     val description: String?,
     val resources: List<String>,
     val manifestUrl: String,
-    val types: List<String> = emptyList()
+    val types: List<String> = emptyList(),
+    val idPrefixes: List<String> = emptyList()
 )
 
 /** Reads a Stremio-compatible HTTPS manifest. Remote code is never executed. */
@@ -74,6 +75,12 @@ object ProviderManifestValidator {
                             typesArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
                         }
                     }
+                    val prefixArray = json.optJSONArray("idPrefixes") ?: JSONArray()
+                    val idPrefixes = buildList {
+                        for (i in 0 until prefixArray.length()) {
+                            prefixArray.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
                     require(resources.isNotEmpty()) {
                         "This add-on manifest does not declare any supported resources."
                     }
@@ -85,7 +92,8 @@ object ProviderManifestValidator {
                         description = json.optString("description").takeIf { it.isNotBlank() },
                         resources = resources,
                         manifestUrl = cleanUrl,
-                        types = types
+                        types = types,
+                        idPrefixes = idPrefixes
                     )
                 } finally {
                     connection.disconnect()

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.voraplay.app.data.*
 import kotlinx.coroutines.launch
@@ -27,6 +28,13 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
     var loading by remember(title, apiKey) { mutableStateOf(false) }
     var error by remember(title, apiKey) { mutableStateOf<String?>(null) }
     var saved by remember(title) { mutableStateOf(watchlistStore.contains(title)) }
+    val context = LocalContext.current
+    val providerStore = remember(context) { ProviderStore(context) }
+    var showSources by remember(title) { mutableStateOf(false) }
+    var sourceLoading by remember(title) { mutableStateOf(false) }
+    var sourceError by remember(title) { mutableStateOf<String?>(null) }
+    var availableStreams by remember(title) { mutableStateOf<List<ProviderStream>>(emptyList()) }
+    var activeStream by remember(title) { mutableStateOf<ProviderStream?>(null) }
     var selectedSeason by remember(title) { mutableStateOf<Int?>(null) }
     var episodes by remember(title) { mutableStateOf<List<TmdbEpisode>>(emptyList()) }
     var episodesLoading by remember(title) { mutableStateOf(false) }
@@ -140,14 +148,66 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                     item { Text("Metadata and artwork provided by TMDB.", Modifier.padding(horizontal = 20.dp),
                         color = Color.Gray, fontSize = 10.sp) }
                 }
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Close") }
-                    Button(onClick = {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Button(
+                        onClick = {
+                            showSources = true
+                            sourceLoading = true
+                            sourceError = null
+                            availableStreams = emptyList()
+                            scope.launch {
+                                val imdbId = TmdbClient(apiKey).imdbId(title).getOrNull()
+                                if (imdbId == null) {
+                                    sourceError = "No IMDb ID was found for this title, so compatible add-ons cannot be queried."
+                                } else {
+                                    ProviderStreamClient.fetchStreams(providerStore.all(), title, imdbId)
+                                        .onSuccess { availableStreams = it }
+                                        .onFailure { sourceError = it.message ?: "Could not load sources." }
+                                }
+                                sourceLoading = false
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("▶ Play") }
+                    OutlinedButton(onClick = {
                         if (saved) watchlistStore.remove(title) else watchlistStore.add(title)
                         saved = !saved
-                    }, modifier = Modifier.weight(1f)) { Text(if (saved) "✓ In Watchlist" else "＋ Watchlist") }
+                    }, modifier = Modifier.weight(1f)) { Text(if (saved) "✓ Saved" else "＋ Save") }
                 }
             }
         }
     }
 }
+    if (showSources) {
+        AlertDialog(
+            onDismissRequest = { showSources = false },
+            title = { Text("Choose a source") },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Sources from your installed add-ons", color = Color.LightGray, fontSize = 12.sp)
+                    if (sourceLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    sourceError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
+                    if (!sourceLoading && sourceError == null && availableStreams.isEmpty()) {
+                        Text("No compatible HTTPS streams were returned.", color = Color.LightGray, fontSize = 12.sp)
+                    }
+                    availableStreams.forEach { stream ->
+                        Surface(color = Color(0xFF202630), shape = RoundedCornerShape(12.dp)) {
+                            TextButton(onClick = {
+                                showSources = false
+                                activeStream = stream
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(stream.title ?: stream.name, color = Color.White)
+                                    Text(stream.providerName, color = Color.LightGray, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSources = false }) { Text("Close") } }
+        )
+    }
+    activeStream?.let { stream ->
+        MediaPlayerDialog(stream = stream, onDismiss = { activeStream = null })
+    }

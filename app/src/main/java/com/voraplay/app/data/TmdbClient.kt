@@ -178,6 +178,16 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
         }
     }
 
+    suspend fun imdbId(title: TmdbTitle): Result<String?> = withContext(Dispatchers.IO) {
+        runCatching {
+            title.imdbId?.takeIf { it.matches(Regex("tt[0-9]{7,10}")) } ?: run {
+                val endpoint = if (title.mediaType == "tv") "tv" else "movie"
+                val json = request("$baseUrl/3/$endpoint/${title.id}/external_ids")
+                json.optString("imdb_id").takeIf { it.matches(Regex("tt[0-9]{7,10}")) }
+            }
+        }
+    }
+
     suspend fun seasonEpisodes(title: TmdbTitle, seasonNumber: Int): Result<List<TmdbEpisode>> =
         withContext(Dispatchers.IO) {
             runCatching {

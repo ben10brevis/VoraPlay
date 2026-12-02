@@ -12,6 +12,7 @@ function allowed(path) {
     /^\/3\/genre\/(movie|tv)\/list$/.test(path) ||
     /^\/3\/discover\/(movie|tv)$/.test(path) ||
     /^\/3\/(movie|tv)\/\d+$/.test(path) ||
+    /^\/3\/(movie|tv)\/\d+\/external_ids$/.test(path) ||
     /^\/3\/tv\/\d+\/season\/\d+$/.test(path) ||
     /^\/3\/search\/(multi|movie|tv)$/.test(path) ||
     /^\/3\/find\/tt\d+$/.test(path)

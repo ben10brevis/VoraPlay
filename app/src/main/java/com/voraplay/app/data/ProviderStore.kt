@@ -16,6 +16,7 @@ class ProviderStore(context: Context) {
                 val item = array.optJSONObject(i) ?: continue
                 val resources = item.optJSONArray("resources") ?: JSONArray()
                 val types = item.optJSONArray("types") ?: JSONArray()
+                val idPrefixes = item.optJSONArray("idPrefixes") ?: JSONArray()
                 add(
                     ProviderManifest(
                         id = item.optString("id"),
@@ -28,6 +29,9 @@ class ProviderStore(context: Context) {
                         manifestUrl = item.optString("manifestUrl"),
                         types = buildList {
                             for (j in 0 until types.length()) add(types.optString(j))
+                        },
+                        idPrefixes = buildList {
+                            for (j in 0 until idPrefixes.length()) add(idPrefixes.optString(j))
                         }
                     )
                 )
@@ -57,6 +61,7 @@ class ProviderStore(context: Context) {
                     .put("resources", JSONArray(provider.resources))
                     .put("manifestUrl", provider.manifestUrl)
                     .put("types", JSONArray(provider.types))
+                    .put("idPrefixes", JSONArray(provider.idPrefixes))
             )
         }
         prefs.edit().putString("providers", array.toString()).apply()
