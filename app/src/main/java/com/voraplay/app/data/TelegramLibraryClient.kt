@@ -46,7 +46,7 @@ class TelegramLibraryClient(
                             val file = files.optJSONObject(j) ?: continue
                             val id = file.optLong("message_id", 0L)
                             val size = file.optLong("size_bytes", 0L)
-                            if (id > 0 && size > 0 && size <= 4L * 1024 * 1024 * 1024) {
+                            if (id > 0 && size > 0 && size <= 5L * 1024 * 1024 * 1024) {
                                 add(TelegramDocument(
                                     messageId = id,
                                     caption = file.optString("caption").ifBlank { item.optString("title") },
@@ -83,7 +83,7 @@ class TelegramLibraryClient(
                     "The backend returned an invalid playback URL."
                 }
                 val size = json.optLong("size_bytes", document.sizeBytes)
-                require(size in 1..(4L * 1024 * 1024 * 1024)) { "File exceeds the 4 GB playback limit." }
+                require(size in 1..(5L * 1024 * 1024 * 1024)) { "File exceeds the 4 GB playback limit." }
                 TelegramPlayback(
                     streamUrl = streamUrl,
                     filename = json.optString("filename").ifBlank { document.caption },
