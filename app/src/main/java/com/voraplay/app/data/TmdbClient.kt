@@ -44,12 +44,12 @@ data class TmdbHomeData(
 
 /**
  * TMDB metadata lookup. Accepts normal title searches or IMDb IDs (tt...).
- * Supply the user's own TMDB API key at runtime. Metadata only; no stream resolution.
+ * Uses the VoraPlay Cloudflare metadata proxy; the TMDB key stays server-side. Metadata only; no stream resolution.
  */
 class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b9676366443.workers.dev") {
     suspend fun discover(): Result<TmdbHomeData> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+            require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
             val trending = parseTitles(request("$baseUrl/3/trending/all/week"), null)
             val movies = parseTitles(request("$baseUrl/3/movie/popular?language=en-US&page=1"), "movie")
             val series = parseTitles(request("$baseUrl/3/tv/popular?language=en-US&page=1"), "tv")
@@ -68,7 +68,7 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
 
     suspend fun discoverByGenre(genreId: Int): Result<TmdbGenreResults> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+            require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
             val movies = request("$baseUrl/3/discover/movie?with_genres=$genreId&sort_by=popularity.desc")
             val series = request("$baseUrl/3/discover/tv?with_genres=$genreId&sort_by=popularity.desc")
             TmdbGenreResults(parseTitles(movies, "movie"), parseTitles(series, "tv"))
@@ -98,7 +98,7 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
 
     suspend fun details(title: TmdbTitle): Result<TmdbDetails> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+            require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
             val endpoint = if (title.mediaType == "tv") "tv" else "movie"
             val json = request("$baseUrl/3/$endpoint/${title.id}?append_to_response=credits")
             val genresArray = json.optJSONArray("genres")
@@ -156,7 +156,7 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
     suspend fun seasonEpisodes(title: TmdbTitle, seasonNumber: Int): Result<List<TmdbEpisode>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+                require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
                 val json = request("$baseUrl/3/tv/${title.id}/season/$seasonNumber")
                 val array = json.optJSONArray("episodes")
                 buildList {
@@ -175,7 +175,7 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
     suspend fun search(query: String): Result<List<TmdbTitle>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                require(apiKey.isNotBlank()) { "TMDB backend is not configured yet." }
+                require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
                 require(query.isNotBlank()) { "Enter a movie, series title or IMDb ID." }
                 val clean = query.trim().removePrefix("imdb:").trim()
                 if (clean.matches(Regex("tt[0-9]{7,10}"))) {
