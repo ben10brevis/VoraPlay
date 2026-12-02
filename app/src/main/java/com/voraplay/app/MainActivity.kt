@@ -181,6 +181,115 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
         TitleDetailsDialog(title, apiKey, watchlistStore) { selected = null }
 }
 
+
+@Composable
+private fun TitleDetailsDialog(
+    title: TmdbTitle,
+    apiKey: String,
+    watchlistStore: WatchlistStore,
+    onDismiss: () -> Unit
+) {
+    var details by remember(title, apiKey) { mutableStateOf<TmdbDetails?>(null) }
+    var loading by remember(title, apiKey) { mutableStateOf(false) }
+    var error by remember(title, apiKey) { mutableStateOf<String?>(null) }
+    var saved by remember(title) { mutableStateOf(watchlistStore.contains(title)) }
+
+    LaunchedEffect(title, apiKey) {
+        if (apiKey.isNotBlank()) {
+            loading = true
+            TmdbClient(apiKey).details(title).onSuccess { details = it }
+                .onFailure { error = it.message ?: "Could not load title details." }
+            loading = false
+        } else error = "Add your TMDB API key in Settings to load full details."
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title.title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                title.backdropPath?.let { path ->
+                    AsyncImage(
+                        model = "https://image.tmdb.org/t/p/w780$path",
+                        contentDescription = "Backdrop for ${title.title}",
+                        modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(14.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                Text(listOfNotNull(title.year, title.mediaType.uppercase(),
+                    if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
+                    .joinToString(" · "), color = Ice, fontSize = 12.sp)
+                title.overview?.let { Text(it, fontSize = 13.sp) }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                error?.let { Text(it, color = Color.LightGray, fontSize = 12.sp) }
+                details?.let { info ->
+                    info.tagline?.let { Text("“$it”", color = Ice, fontSize = 12.sp) }
+                    if (info.genres.isNotEmpty()) Text("Genres · ${info.genres.joinToString("  •  ")}", fontSize = 12.sp)
+                    info.runtime?.let { Text("Runtime · $it", fontSize = 12.sp) }
+                    info.status?.let { Text("Status · $it", fontSize = 12.sp) }
+                    Text("Cast & crew", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    info.people.forEach { person ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(person.name, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(person.role, color = Color.Gray, fontSize = 11.sp)
+                        }
+                    }
+                }
+                Text("Metadata provided by TMDB.", color = Color.Gray, fontSize = 10.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (saved) watchlistStore.remove(title) else watchlistStore.add(title)
+                saved = !saved
+            }) { Text(if (saved) "Remove from watchlist" else "＋ Watchlist") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
+@Composable
+private fun LibraryScreen(modifier: Modifier, watchlistStore: WatchlistStore) {
+    var titles by remember { mutableStateOf(watchlistStore.all()) }
+    Column(modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Text("Your Library", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("${titles.size} saved titles", color = Color.Gray, fontSize = 12.sp)
+        if (titles.isEmpty()) {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Bookmarks, contentDescription = null, tint = Ice)
+                Text("Your watchlist is empty", fontWeight = FontWeight.SemiBold)
+                Text("Open any movie or series and tap ＋ Watchlist to save it here.",
+                    color = Color.LightGray, fontSize = 12.sp)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(titles, key = { "${it.mediaType}-${it.id}" }) { title ->
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AsyncImage(
+                                model = title.posterPath?.let { "https://image.tmdb.org/t/p/w185$it" },
+                                contentDescription = "${title.title} poster",
+                                modifier = Modifier.width(64.dp).height(94.dp).clip(RoundedCornerShape(10.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(title.title, fontWeight = FontWeight.Bold)
+                                Text(listOfNotNull(title.year, title.mediaType.uppercase()).joinToString(" · "),
+                                    color = Ice, fontSize = 11.sp)
+                                TextButton(onClick = {
+                                    watchlistStore.remove(title)
+                                    titles = watchlistStore.all()
+                                }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PosterSection(heading: String, titles: List<TmdbTitle>, accent: Color, onSelect: (TmdbTitle) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
