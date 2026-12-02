@@ -177,7 +177,6 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
             }
         }
     }
-}
     if (showSources) {
         AlertDialog(
             onDismissRequest = { showSources = false },
@@ -211,3 +210,5 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
     activeStream?.let { stream ->
         MediaPlayerDialog(stream = stream, onDismiss = { activeStream = null })
     }
+
+}

@@ -21,14 +21,14 @@ import com.voraplay.app.data.ProviderStream
 @Composable
 fun MediaPlayerDialog(stream: ProviderStream, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val player = remember(stream.url) {
+    val exoPlayer = remember(stream.url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(stream.url))
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(10.dp),
@@ -46,11 +46,11 @@ fun MediaPlayerDialog(stream: ProviderStream, onDismiss: () -> Unit) {
                 AndroidView(
                     factory = { ctx ->
                         PlayerView(ctx).apply {
-                            player = this@apply.player
+                            this.player = exoPlayer
                         }
                     },
                     update = { view ->
-                        view.player = player
+                        view.player = exoPlayer
                         view.useController = true
                         view.keepScreenOn = true
                     },

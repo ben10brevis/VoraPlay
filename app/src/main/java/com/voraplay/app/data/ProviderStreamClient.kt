@@ -39,7 +39,7 @@ object ProviderStreamClient {
             require(compatible.isNotEmpty()) { "No installed add-ons support this title type and ID." }
             coroutineScope {
                 compatible.map { (manifest, contentId) ->
-                    async(Dispatchers.IO) { requestProvider(manifest, stremioType, contentId) }
+                    async(Dispatchers.IO) { runCatching { requestProvider(manifest, stremioType, contentId) }.getOrDefault(emptyList()) }
                 }.awaitAll().flatten()
             }.distinctBy { it.url }
         }
