@@ -46,7 +46,7 @@ class TelegramLibraryClient(
                             val file = files.optJSONObject(j) ?: continue
                             val id = file.optLong("message_id", 0L)
                             val size = file.optLong("size_bytes", 0L)
-                            if (id > 0 && size > 0 && size <= 5L * 1024 * 1024 * 1024) {
+                            if (id > 0 && size > 0 && size <= 20L * 1024 * 1024 * 1024) {
                                 add(TelegramDocument(
                                     messageId = id,
                                     caption = file.optString("caption").ifBlank { item.optString("title") },
@@ -83,7 +83,7 @@ class TelegramLibraryClient(
                     "The backend returned an invalid playback URL."
                 }
                 val size = json.optLong("size_bytes", document.sizeBytes)
-                require(size in 1..(5L * 1024 * 1024 * 1024)) { "File exceeds the 4 GB playback limit." }
+                require(size in 1..(20L * 1024 * 1024 * 1024)) { "FileBot returned a file size outside VoraPlay’s 20 GiB playback limit." }
                 TelegramPlayback(
                     streamUrl = streamUrl,
                     filename = json.optString("filename").ifBlank { document.caption },
@@ -115,12 +115,17 @@ class TelegramLibraryClient(
             val code = connection.responseCode
             val body = (if (code in 200..299) connection.inputStream else connection.errorStream)
                 .bufferedReader().use { it.readText() }
-            check(code in 200..299) {
-                when (code) {
+            if (code !in 200..299) {
+                val detail = runCatching {
+                    JSONObject(body).optString("detail").takeIf { it.isNotBlank() }
+                }.getOrNull()
+                val message = when (code) {
                     401 -> "FileBot rejected the VoraPlay API key."
                     503 -> "FileBot VoraPlay API is not configured."
-                    else -> "FileBot request failed ($code)."
+                    413 -> detail ?: "FileBot rejected this document as too large."
+                    else -> detail ?: "FileBot request failed ($code)."
                 }
+                throw IllegalStateException("$message (HTTP $code)")
             }
             require(body.length <= 512_000) { "FileBot response is too large." }
             return JSONObject(body)
