@@ -4,10 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Simple local provider registry. Stores validated manifest metadata only.
- * Provider installation is not equivalent to trusting or executing remote code.
- */
+/** Local registry for validated add-on manifests. */
 class ProviderStore(context: Context) {
     private val prefs = context.getSharedPreferences("provider_registry", Context.MODE_PRIVATE)
 
@@ -18,6 +15,7 @@ class ProviderStore(context: Context) {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
                 val resources = item.optJSONArray("resources") ?: JSONArray()
+                val types = item.optJSONArray("types") ?: JSONArray()
                 add(
                     ProviderManifest(
                         id = item.optString("id"),
@@ -27,7 +25,10 @@ class ProviderStore(context: Context) {
                         resources = buildList {
                             for (j in 0 until resources.length()) add(resources.optString(j))
                         },
-                        manifestUrl = item.optString("manifestUrl")
+                        manifestUrl = item.optString("manifestUrl"),
+                        types = buildList {
+                            for (j in 0 until types.length()) add(types.optString(j))
+                        }
                     )
                 )
             }
@@ -37,24 +38,16 @@ class ProviderStore(context: Context) {
     fun save(manifest: ProviderManifest) {
         val existing = all().filterNot { it.id == manifest.id }.toMutableList()
         existing += manifest
-        val array = JSONArray()
-        existing.forEach { provider ->
-            array.put(
-                JSONObject()
-                    .put("id", provider.id)
-                    .put("name", provider.name)
-                    .put("version", provider.version)
-                    .put("description", provider.description)
-                    .put("resources", JSONArray(provider.resources))
-                    .put("manifestUrl", provider.manifestUrl)
-            )
-        }
-        prefs.edit().putString("providers", array.toString()).apply()
+        persist(existing)
     }
 
     fun remove(id: String) {
+        persist(all().filterNot { it.id == id })
+    }
+
+    private fun persist(providers: List<ProviderManifest>) {
         val array = JSONArray()
-        all().filterNot { it.id == id }.forEach { provider ->
+        providers.forEach { provider ->
             array.put(
                 JSONObject()
                     .put("id", provider.id)
@@ -63,6 +56,7 @@ class ProviderStore(context: Context) {
                     .put("description", provider.description)
                     .put("resources", JSONArray(provider.resources))
                     .put("manifestUrl", provider.manifestUrl)
+                    .put("types", JSONArray(provider.types))
             )
         }
         prefs.edit().putString("providers", array.toString()).apply()
