@@ -204,9 +204,12 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                                 }
                             }, modifier = Modifier.fillMaxWidth()) {
                                 Column(Modifier.fillMaxWidth()) {
-                                    Text(file.caption.ifBlank { match.title }, color = Color.White)
-                                    Text("${match.indexTitle} · ${formatFileSize(file.sizeBytes)}",
-                                        color = Color.LightGray, fontSize = 10.sp)
+                                    Text(displayTelegramFilename(file.caption, match.title), color = Color.White,
+                                        fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                    Text("${telegramFileTags(file.caption).joinToString(" · ")}  ·  ${formatFileSize(file.sizeBytes)}",
+                                        color = Color(0xFFB7C7E8), fontSize = 11.sp, maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -229,4 +232,22 @@ private fun formatFileSize(bytes: Long): String {
     if (bytes >= 1024L * 1024 * 1024) return "${"%.2f".format(bytes / (1024.0 * 1024 * 1024))} GB"
     if (bytes >= 1024L * 1024) return "${"%.1f".format(bytes / (1024.0 * 1024))} MB"
     return "${(bytes / 1024).coerceAtLeast(1)} KB"
+}
+
+private fun displayTelegramFilename(caption: String, fallback: String): String {
+    val lines = caption.lines().map { it.trim() }.filter { it.isNotBlank() }
+    val filename = lines.lastOrNull { Regex("""(?i)\\.(mkv|mp4|avi|mov|webm)$""").containsMatchIn(it) }
+    return (filename ?: lines.firstOrNull() ?: fallback)
+        .replace(Regex("""[\\u0000-\\u001F]"""), " ")
+        .replace(Regex("""\\s+"""), " ")
+        .trim().take(120)
+}
+
+private fun telegramFileTags(caption: String): List<String> {
+    val name = displayTelegramFilename(caption, "")
+    val tags = mutableListOf<String>()
+    Regex("""(?i)\\b(2160p|1080p|720p|480p|4k)\\b""").find(name)?.value?.let { tags.add(it.uppercase()) }
+    Regex("""(?i)\\b(hevc|h265|x265|h264|x264|av1)\\b""").find(name)?.value?.let { tags.add(it.uppercase()) }
+    Regex("""(?i)\\b(telugu|hindi|tamil|malayalam|kannada|english)\\b""").find(name)?.value?.let { tags.add(it.replaceFirstChar(Char::uppercase)) }
+    return tags.distinct().take(2).ifEmpty { listOf("VIDEO") }
 }
