@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val preferences = PreferenceStore(applicationContext)
         val providerStore = ProviderStore(applicationContext)
+        val watchlistStore = WatchlistStore(applicationContext)
         val secretStore = SecretStore(applicationContext)
         setContent {
             var savedTmdbKey by remember { mutableStateOf(secretStore.getTmdbApiKey()) }
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch { preferences.update(transform) }
                 },
                 providerStore = providerStore,
+                watchlistStore = watchlistStore,
                 initialTmdbKey = savedTmdbKey,
                 onTmdbKeySave = { key ->
                     savedTmdbKey = key
@@ -62,6 +64,7 @@ private fun VoraPlayApp(
     appearance: AppearancePreferences,
     onAppearanceChange: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
     providerStore: ProviderStore,
+    watchlistStore: WatchlistStore,
     initialTmdbKey: String,
     onTmdbKeySave: (String) -> Unit
 ) {
@@ -106,12 +109,9 @@ private fun VoraPlayApp(
                     tmdbKey, { tmdbKey = it; onTmdbKeySave(it) }
                 )
                 "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
-                "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey)
-                "Library" -> SimpleScreen(
-                    Modifier.padding(padding), "Your library",
-                    "Your watchlist and viewing history will be added in a later milestone."
-                )
-                else -> HomeScreen(Modifier.padding(padding), accent, tmdbKey, onSearch = { page = "Search" })
+                "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey, watchlistStore)
+                "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
+                else -> HomeScreen(Modifier.padding(padding), accent, tmdbKey, watchlistStore, onSearch = { page = "Search" })
             }
         }
     }
@@ -129,7 +129,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, onSearch: () -> Unit) {
+private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore, onSearch: () -> Unit) {
     var data by remember { mutableStateOf<TmdbHomeData?>(null) }
     var status by remember { mutableStateOf("Add a TMDB API key in Settings to load discovery.") }
     var loading by remember { mutableStateOf(false) }
@@ -178,23 +178,7 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, onSear
         }
     }
     selected?.let { title ->
-        AlertDialog(onDismissRequest = { selected = null }, title = { Text(title.title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    title.backdropPath?.let { path ->
-                        AsyncImage("https://image.tmdb.org/t/p/w780$path", contentDescription = "Backdrop for ${title.title}",
-                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(14.dp)),
-                            contentScale = ContentScale.Crop)
-                    }
-                    Text(listOfNotNull(title.year, title.mediaType.uppercase(),
-                        if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
-                        .joinToString(" · "), color = accent, fontSize = 12.sp)
-                    Text(title.overview ?: "No synopsis available.", fontSize = 13.sp)
-                    Text("TMDB ID: ${title.id}", color = Color.Gray, fontSize = 11.sp)
-                }
-            },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("Close") } })
-    }
+        TitleDetailsDialog(title, apiKey, watchlistStore) { selected = null }
 }
 
 @Composable
@@ -236,7 +220,7 @@ private fun GenreChips(genres: List<String>, accent: Color) {
 }
 
 @Composable
-private fun SearchScreen(modifier: Modifier, apiKey: String) {
+private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: WatchlistStore) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
     var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
@@ -314,33 +298,8 @@ private fun SearchScreen(modifier: Modifier, apiKey: String) {
             }
         }
         selectedTitle?.let { selected ->
-            AlertDialog(
-                onDismissRequest = { selectedTitle = null },
-                title = { Text(selected.title) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        selected.posterPath?.let {
-                            AsyncImage(
-                                model = "https://image.tmdb.org/t/p/w500$it",
-                                contentDescription = "${selected.title} poster",
-                                modifier = Modifier.fillMaxWidth().height(220.dp)
-                                    .clip(RoundedCornerShape(16.dp)),
-                                contentScale = ContentScale.Fit
-                            )
-                        }
-                        Text(listOfNotNull(selected.year, selected.mediaType.uppercase(),
-                            "TMDB ID: ${selected.id}").joinToString(" · "),
-                            color = Ice, fontSize = 12.sp)
-                        Text(selected.overview ?: "No synopsis available.", fontSize = 13.sp)
-                        Text("Metadata and artwork provided by TMDB. Availability depends on your region and services.",
-                            color = Color.Gray, fontSize = 11.sp)
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { selectedTitle = null }) { Text("Close") }
-                }
-            )
-        }
+            TitleDetailsDialog(selected, apiKey, watchlistStore) { selectedTitle = null }
+
     }
 }
 
