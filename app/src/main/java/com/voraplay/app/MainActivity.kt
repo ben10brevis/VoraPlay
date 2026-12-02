@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,32 +22,49 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.lifecycleScope
+import com.voraplay.app.data.*
+import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF08090D)
-private val Accent = Color(0xFFB7D7FF)
+private val Ice = Color(0xFFB7D7FF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { VoraPlayApp() }
+        val preferences = PreferenceStore(applicationContext)
+        val providerStore = ProviderStore(applicationContext)
+        setContent {
+            val appearance by preferences.appearance.collectAsState(initial = AppearancePreferences())
+            VoraPlayApp(
+                appearance = appearance,
+                onAppearanceChange = { transform ->
+                    lifecycleScope.launch { preferences.update(transform) }
+                },
+                providerStore = providerStore
+            )
+        }
     }
 }
 
 @Composable
-fun VoraPlayApp() {
+private fun VoraPlayApp(
+    appearance: AppearancePreferences,
+    onAppearanceChange: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
+    providerStore: ProviderStore
+) {
     var page by remember { mutableStateOf("Home") }
-    var theme by remember { mutableStateOf("Liquid Glass") }
-    var blur by remember { mutableStateOf(true) }
-    var animations by remember { mutableStateOf(true) }
-    var compact by remember { mutableStateOf(false) }
-    var accentName by remember { mutableStateOf("Ice Blue") }
-
+    var tmdbKey by remember { mutableStateOf("") }
+    val accent = when (appearance.accent) {
+        "Violet" -> Color(0xFFC9B6FF)
+        "Emerald" -> Color(0xFF8BE0B2)
+        "Rose" -> Color(0xFFFFB6C8)
+        "Amber" -> Color(0xFFFFD18A)
+        else -> Ice
+    }
     MaterialTheme(colorScheme = darkColorScheme(
-        background = Ink,
-        surface = Color(0xFF15171D),
-        primary = Accent,
-        onBackground = Color.White,
-        onSurface = Color.White
+        background = Ink, surface = Color(0xFF15171D),
+        primary = accent, onBackground = Color.White, onSurface = Color.White
     )) {
         Scaffold(
             containerColor = Ink,
@@ -72,36 +90,26 @@ fun VoraPlayApp() {
         ) { padding ->
             when (page) {
                 "Settings" -> SettingsScreen(
-                    Modifier.padding(padding), theme, { theme = it },
-                    blur, { blur = it }, animations, { animations = it },
-                    compact, { compact = it }, accentName, { accentName = it }
+                    Modifier.padding(padding), appearance, onAppearanceChange,
+                    tmdbKey, { tmdbKey = it }
                 )
-                "Plugins" -> PluginsScreen(Modifier.padding(padding))
-                "Search" -> SearchScreen(Modifier.padding(padding))
+                "Plugins" -> PluginsScreen(Modifier.padding(padding), providerStore)
+                "Search" -> SearchScreen(Modifier.padding(padding), tmdbKey)
                 "Library" -> SimpleScreen(
-                    Modifier.padding(padding),
-                    "Your library",
-                    "Your watchlist and viewing history will appear here."
+                    Modifier.padding(padding), "Your library",
+                    "Your watchlist and viewing history will be added in a later milestone."
                 )
-                else -> HomeScreen(Modifier.padding(padding))
+                else -> HomeScreen(Modifier.padding(padding), accent)
             }
         }
     }
 }
 
 @Composable
-fun GlassCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
+private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0x2CFFFFFF), Color(0x0DFFFFFF))
-                )
-            )
+        modifier.clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color(0x2CFFFFFF), Color(0x0DFFFFFF))))
             .border(1.dp, Color(0x35FFFFFF), RoundedCornerShape(24.dp))
             .padding(18.dp),
         content = content
@@ -109,198 +117,217 @@ fun GlassCard(
 }
 
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
+private fun HomeScreen(modifier: Modifier, accent: Color) {
     LazyColumn(
         modifier.fillMaxSize().padding(horizontal = 20.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
             Spacer(Modifier.height(14.dp))
-            Text(
-                "VORAPLAY",
-                color = Accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 3.sp
-            )
+            Text("VORAPLAY", color = accent, fontSize = 12.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(
-                    "YOUR NEXT\\nFAVOURITE STORY",
-                    fontSize = 30.sp,
-                    lineHeight = 34.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                Text("YOUR NEXT\nFAVOURITE STORY", fontSize = 30.sp,
+                    lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    "Discover movies and series across your connected, authorized catalogues.",
-                    color = Color.LightGray
-                )
+                Text("Discover movies and series across your connected catalogues.",
+                    color = Color.LightGray)
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = {}, shape = RoundedCornerShape(18.dp)) {
-                    Icon(Icons.Default.Explore, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Explore titles")
-                }
+                Text("Search titles by name or IMDb ID from the Search tab.",
+                    color = accent, fontSize = 13.sp)
             }
         }
         item { Text("Discover", fontSize = 22.sp, fontWeight = FontWeight.Bold) }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("Trending movies", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Connect a catalogue to populate recommendations.",
-                    color = Color.LightGray
-                )
+                Text("Metadata-powered discovery", fontWeight = FontWeight.SemiBold)
+                Text("Connect your TMDB API key in Settings to search movie and TV metadata.",
+                    color = Color.LightGray)
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("Continue watching", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Your playback progress will show here.",
-                    color = Color.LightGray
-                )
+                Text("Provider connections", fontWeight = FontWeight.SemiBold)
+                Text("Add trusted HTTPS manifests in Plugins & Add-ons. This prototype validates and stores manifest metadata only.",
+                    color = Color.LightGray)
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
     }
 }
 
 @Composable
-fun SearchScreen(modifier: Modifier = Modifier) {
+private fun SearchScreen(modifier: Modifier, apiKey: String) {
     var query by remember { mutableStateOf("") }
-    Column(
-        modifier.fillMaxSize().padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
+    var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
+    var status by remember { mutableStateOf("Search movie or TV metadata using TMDB.") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Search", fontSize = 30.sp, fontWeight = FontWeight.Bold)
         OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth(),
+            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
             label = { Text("Movie, series or IMDb ID") },
-            placeholder = { Text("e.g. tt0816692") },
-            singleLine = true,
+            placeholder = { Text("e.g. Interstellar") }, singleLine = true,
             shape = RoundedCornerShape(18.dp)
         )
-        Text(
-            "Search results will match titles by IMDb ID first, then verify title and release year.",
-            color = Color.LightGray
-        )
-    }
-}
-
-@Composable
-fun PluginsScreen(modifier: Modifier = Modifier) {
-    var tab by remember { mutableStateOf("Repositories") }
-    var manifest by remember { mutableStateOf("") }
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Plugins\\n& add-ons",
-            fontSize = 34.sp,
-            lineHeight = 38.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Stat("0", "Active")
-            Stat("0", "Repositories")
-            Stat("0", "Installed")
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            listOf("Repositories", "Add-ons", "Scrapers").forEach { item ->
-                Column(
-                    Modifier.clickable { tab = item }.padding(vertical = 8.dp)
-                ) {
-                    Text(
-                        item,
-                        color = if (tab == item) Color.White else Color.Gray,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    if (tab == item) {
-                        Spacer(
-                            Modifier.fillMaxWidth().height(2.dp).background(Accent)
-                        )
+        Button(
+            onClick = {
+                if (apiKey.isBlank()) {
+                    status = "Add your TMDB API key in Settings first."
+                } else {
+                    loading = true
+                    status = "Searching TMDB…"
+                    scope.launch {
+                        val searchTerm = query.trim().removePrefix("imdb:")
+                        val response = TmdbClient(apiKey).search(searchTerm)
+                        response.onSuccess {
+                            results = it
+                            status = if (it.isEmpty()) "No matching movie or series found." else "${it.size} results"
+                        }.onFailure {
+                            status = it.message ?: "Search failed."
+                        }
+                        loading = false
                     }
+                }
+            },
+            enabled = query.isNotBlank() && !loading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Default.Search, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (loading) "Searching" else "Search titles")
+        }
+        Text(status, color = Color.LightGray, fontSize = 13.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(results) { item ->
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Text(item.title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(
+                        listOfNotNull(item.year, "TMDB ${item.id}").joinToString(" · "),
+                        color = Ice, fontSize = 12.sp
+                    )
+                    item.overview?.let { Text(it, color = Color.LightGray, fontSize = 13.sp) }
+                    Text("IMDb ID matching is not yet implemented for this result.",
+                        color = Color.Gray, fontSize = 11.sp)
                 }
             }
         }
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text(
-                "ADD REPOSITORY",
-                color = Color.Gray,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Add repositories for compatible, trusted providers. Review permissions and source terms before enabling.",
-                color = Color.LightGray
-            )
-            OutlinedTextField(
-                value = manifest,
-                onValueChange = { manifest = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Repository manifest URL") },
-                singleLine = true
-            )
-            Button(
-                onClick = {},
-                enabled = manifest.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Validate repository")
-            }
-            OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Sync, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Sync repositories")
+    }
+}
+
+@Composable
+private fun PluginsScreen(modifier: Modifier, store: ProviderStore) {
+    var tab by remember { mutableStateOf("Add-ons") }
+    var manifestUrl by remember { mutableStateOf("") }
+    var providers by remember { mutableStateOf(store.all()) }
+    var status by remember { mutableStateOf("Add an HTTPS JSON manifest to inspect its metadata.") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Text("Plugins & add-ons", fontSize = 30.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Stat(providers.size.toString(), "Saved")
+            Stat("HTTPS", "Required")
+            Stat("JSON", "Manifest")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            listOf("Repositories", "Add-ons", "Scrapers").forEach {
+                Text(it, color = if (tab == it) Color.White else Color.Gray,
+                    modifier = Modifier.clickable { tab = it }.padding(vertical = 8.dp),
+                    fontWeight = FontWeight.SemiBold)
             }
         }
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text("Installed (0)", fontWeight = FontWeight.Bold)
-            Text(
-                "Connected providers will appear here with individual enable, disable and configuration controls.",
-                color = Color.LightGray
-            )
+        if (tab == "Repositories" || tab == "Add-ons") {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("ADD COMPATIBLE MANIFEST", color = Color.Gray, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = manifestUrl, onValueChange = { manifestUrl = it },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("HTTPS manifest URL") },
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        busy = true
+                        status = "Validating manifest…"
+                        scope.launch {
+                            ProviderManifestValidator.validate(manifestUrl).onSuccess {
+                                store.save(it)
+                                providers = store.all()
+                                status = "Validated and saved: ${it.name}. This stores metadata only."
+                            }.onFailure {
+                                status = it.message ?: "Manifest validation failed."
+                            }
+                            busy = false
+                        }
+                    },
+                    enabled = manifestUrl.isNotBlank() && !busy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("Validate & save")
+                }
+                Text(status, color = Color.LightGray, fontSize = 12.sp)
+            }
+            Text("Saved manifests (${providers.size})", fontWeight = FontWeight.Bold)
+            if (providers.isEmpty()) {
+                Text("No manifests saved yet.", color = Color.Gray)
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(providers, key = { it.id }) { provider ->
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            Text(provider.name, fontWeight = FontWeight.Bold)
+                            Text("ID: ${provider.id}", color = Color.Gray, fontSize = 11.sp)
+                            provider.version?.let { Text("Version $it", color = Color.LightGray, fontSize = 12.sp) }
+                            Text(provider.resources.joinToString().ifBlank { "No resources listed" },
+                                color = Color.LightGray, fontSize = 12.sp)
+                            TextButton(onClick = {
+                                store.remove(provider.id)
+                                providers = store.all()
+                                status = "Removed ${provider.name}."
+                            }) { Text("Remove") }
+                        }
+                    }
+                }
+            }
+        } else {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("Scraper integrations are not available in this build.",
+                    color = Color.LightGray)
+                Text("Only metadata validation is implemented; remote code is never executed.",
+                    color = Color.Gray, fontSize = 12.sp)
+            }
         }
     }
 }
 
 @Composable
-fun Stat(value: String, label: String) {
+private fun Stat(value: String, label: String) {
     Column {
-        Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(label, color = Color.Gray, fontSize = 11.sp)
     }
 }
 
 @Composable
-fun SettingsScreen(
+private fun SettingsScreen(
     modifier: Modifier,
-    theme: String,
-    onTheme: (String) -> Unit,
-    blur: Boolean,
-    onBlur: (Boolean) -> Unit,
-    animations: Boolean,
-    onAnimations: (Boolean) -> Unit,
-    compact: Boolean,
-    onCompact: (Boolean) -> Unit,
-    accent: String,
-    onAccent: (String) -> Unit
+    appearance: AppearancePreferences,
+    update: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
+    apiKey: String,
+    onApiKey: (String) -> Unit
 ) {
-    LazyColumn(
-        modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
+    LazyColumn(modifier.fillMaxSize().padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Spacer(Modifier.height(12.dp))
             Text("Settings", fontSize = 32.sp, fontWeight = FontWeight.Bold)
@@ -308,123 +335,80 @@ fun SettingsScreen(
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(
-                    "APPEARANCE",
-                    color = Color.Gray,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                SettingChoice(
-                    "Theme", theme,
-                    listOf("Liquid Glass", "Frosted Glass", "AMOLED", "Material You"),
-                    onTheme
-                )
-                SettingChoice(
-                    "Accent colour", accent,
-                    listOf("Ice Blue", "Violet", "Emerald", "Rose", "Amber"),
-                    onAccent
-                )
-                SettingSwitch(
-                    "Backdrop blur",
-                    "Glass surfaces and translucent panels",
-                    blur, onBlur
-                )
-                SettingSwitch(
-                    "Motion effects",
-                    "Animated transitions and subtle depth",
-                    animations, onAnimations
-                )
-                SettingSwitch(
-                    "Compact cards",
-                    "Fit more posters on screen",
-                    compact, onCompact
-                )
+                SectionLabel("APPEARANCE")
+                SettingChoice("Theme", appearance.theme,
+                    listOf("Liquid Glass", "Frosted Glass", "AMOLED", "Material You")) {
+                    update { old -> old.copy(theme = it) }
+                }
+                SettingChoice("Accent colour", appearance.accent,
+                    listOf("Ice Blue", "Violet", "Emerald", "Rose", "Amber")) {
+                    update { old -> old.copy(accent = it) }
+                }
+                SettingSwitch("Backdrop blur", "Glass surface preference",
+                    appearance.blurEnabled) { value -> update { it.copy(blurEnabled = value) } }
+                SettingSwitch("Motion effects", "Animation preference",
+                    appearance.motionEnabled) { value -> update { it.copy(motionEnabled = value) } }
+                SettingSwitch("Compact cards", "Denser catalogue layout",
+                    appearance.compactCards) { value -> update { it.copy(compactCards = value) } }
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(
-                    "BROWSING", color = Color.Gray,
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold
+                SectionLabel("METADATA")
+                Text("TMDB API key", fontWeight = FontWeight.Medium)
+                OutlinedTextField(
+                    value = apiKey, onValueChange = onApiKey,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Enter your TMDB API key") },
+                    singleLine = true
                 )
-                SettingChoice(
-                    "Poster size", "Balanced",
-                    listOf("Compact", "Balanced", "Large"), {}
-                )
-                SettingChoice(
-                    "Grid columns", "Adaptive",
-                    listOf("Adaptive", "2 columns", "3 columns", "4 columns"), {}
-                )
-                SettingChoice(
-                    "Default catalogue", "Popular",
-                    listOf("Popular", "Trending", "Top rated", "Recently added"), {}
-                )
+                Text("Kept in memory for this app session only; it is not written to disk.",
+                    color = Color.Gray, fontSize = 11.sp)
+                Text("Get a key from themoviedb.org/settings/api",
+                    color = Ice, fontSize = 12.sp)
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(
-                    "PLAYBACK", color = Color.Gray,
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold
-                )
-                SettingChoice(
-                    "Preferred quality", "Auto",
-                    listOf("Auto", "2160p", "1080p", "720p"), {}
-                )
-                SettingChoice(
-                    "Default player", "Built-in",
-                    listOf("Built-in", "External player"), {}
-                )
-                SettingSwitch(
-                    "Remember playback position",
-                    "Resume where you left off",
-                    true, {}
-                )
+                SectionLabel("BROWSING")
+                SettingChoice("Poster size", "Balanced",
+                    listOf("Compact", "Balanced", "Large")) {}
+                SettingChoice("Grid columns", "Adaptive",
+                    listOf("Adaptive", "2 columns", "3 columns", "4 columns")) {}
+                SettingChoice("Default catalogue", "Popular",
+                    listOf("Popular", "Trending", "Top rated", "Recently added")) {}
             }
         }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(
-                    "PERSONALISATION", color = Color.Gray,
-                    fontSize = 12.sp, fontWeight = FontWeight.Bold
-                )
-                SettingChoice(
-                    "App language", "System default",
-                    listOf("System default", "English", "తెలుగు", "हिन्दी"), {}
-                )
-                SettingChoice(
-                    "Navigation style", "Bottom bar",
-                    listOf("Bottom bar", "Compact bar", "Navigation rail"), {}
-                )
-                SettingSwitch(
-                    "Haptic feedback",
-                    "Subtle touch feedback",
-                    true, {}
-                )
+                SectionLabel("PLAYBACK")
+                SettingChoice("Preferred quality", "Auto",
+                    listOf("Auto", "2160p", "1080p", "720p")) {}
+                SettingChoice("Default player", "Built-in",
+                    listOf("Built-in", "External player")) {}
+                Text("Playback settings are UI preferences only until Media3 integration is added.",
+                    color = Color.Gray, fontSize = 11.sp)
             }
         }
         item {
-            Text(
-                "VoraPlay 0.1.0 · Prototype",
-                color = Color.Gray,
-                modifier = Modifier.padding(bottom = 20.dp)
-            )
+            Text("VoraPlay 0.3.0 · Development build",
+                color = Color.Gray, modifier = Modifier.padding(bottom = 20.dp))
         }
     }
 }
 
 @Composable
-fun SettingChoice(
-    title: String,
-    value: String,
-    options: List<String>,
-    onPick: (String) -> Unit
+private fun SectionLabel(text: String) {
+    Text(text, color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun SettingChoice(
+    title: String, value: String, options: List<String>, onPick: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable { expanded = true }.padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
@@ -432,34 +416,23 @@ fun SettingChoice(
             Text(value, color = Color.Gray, fontSize = 12.sp)
         }
         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
-                        onPick(option)
-                        expanded = false
-                    }
-                )
+                DropdownMenuItem(text = { Text(option) }, onClick = {
+                    onPick(option)
+                    expanded = false
+                })
             }
         }
     }
 }
 
 @Composable
-fun SettingSwitch(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onChecked: (Boolean) -> Unit
+private fun SettingSwitch(
+    title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Medium)
             Text(subtitle, color = Color.Gray, fontSize = 12.sp)
@@ -469,11 +442,9 @@ fun SettingSwitch(
 }
 
 @Composable
-fun SimpleScreen(modifier: Modifier, title: String, subtitle: String) {
-    Column(
-        modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+private fun SimpleScreen(modifier: Modifier, title: String, subtitle: String) {
+    Column(modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         Text(subtitle, color = Color.LightGray)
     }
