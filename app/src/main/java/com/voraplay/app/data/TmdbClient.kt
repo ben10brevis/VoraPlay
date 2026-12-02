@@ -47,12 +47,27 @@ data class TmdbHomeData(
  * Uses the VoraPlay Cloudflare metadata proxy; the TMDB key stays server-side. Metadata only; no stream resolution.
  */
 class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b9676366443.workers.dev") {
+    /**
+     * Home catalogue: South Indian theatrical industries only.
+     * Telugu is ranked first; Tamil, Malayalam and Kannada expand the catalogue.
+     * TMDB does not reliably confirm Telugu dub audio availability.
+     */
     suspend fun discover(): Result<TmdbHomeData> = withContext(Dispatchers.IO) {
         runCatching {
             require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
-            val trending = parseTitles(request("$baseUrl/3/trending/all/week"), null)
-            val movies = parseTitles(request("$baseUrl/3/movie/popular?language=en-US&page=1"), "movie")
-            val series = parseTitles(request("$baseUrl/3/tv/popular?language=en-US&page=1"), "tv")
+            val telugu = parseTitles(
+                request("$baseUrl/3/discover/movie?with_original_language=te&sort_by=popularity.desc&language=en-US&page=1"),
+                "movie"
+            )
+            val otherSouthIndian = parseTitles(
+                request("$baseUrl/3/discover/movie?with_original_language=ta|ml|kn&sort_by=popularity.desc&language=en-US&page=1"),
+                "movie"
+            )
+            val teluguIds = telugu.map { it.id }.toSet()
+            val allSouthIndian = (telugu + otherSouthIndian)
+                .distinctBy { it.id }
+                .sortedWith(compareByDescending<TmdbTitle> { it.id in teluguIds }
+                    .thenByDescending { it.voteAverage })
             val genreJson = request("$baseUrl/3/genre/movie/list?language=en-US")
             val arr = genreJson.optJSONArray("genres")
             val genres = buildList {
@@ -62,16 +77,17 @@ class TmdbClient(private val baseUrl: String = "https://voraplay-tmdb.b967636644
                     if (name.isNotBlank()) add(TmdbGenre(item.optInt("id"), name))
                 }
             }
-            TmdbHomeData(trending, movies, series, genres)
+            TmdbHomeData(allSouthIndian, allSouthIndian, emptyList(), genres)
         }
     }
 
     suspend fun discoverByGenre(genreId: Int): Result<TmdbGenreResults> = withContext(Dispatchers.IO) {
         runCatching {
             require(baseUrl.isNotBlank()) { "TMDB backend is not configured yet." }
-            val movies = request("$baseUrl/3/discover/movie?with_genres=$genreId&sort_by=popularity.desc")
-            val series = request("$baseUrl/3/discover/tv?with_genres=$genreId&sort_by=popularity.desc")
-            TmdbGenreResults(parseTitles(movies, "movie"), parseTitles(series, "tv"))
+            val movies = request(
+                "$baseUrl/3/discover/movie?with_genres=$genreId&with_original_language=te|ta|ml|kn&sort_by=popularity.desc&language=en-US"
+            )
+            TmdbGenreResults(parseTitles(movies, "movie"), emptyList())
         }
     }
 

@@ -6,10 +6,10 @@ import org.json.JSONObject
 
 /**
  * Small local catalogue cache so the home screen can paint saved posters immediately,
- * then refresh metadata from TMDB in the background when a key and network are available.
+ * then refresh the South Indian movie catalogue in the background when the metadata service is available.
  */
 class HomeCatalogueCache(context: Context) {
-    private val preferences = context.getSharedPreferences("voraplay_catalogue_cache", Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences("voraplay_south_indian_catalogue_v2", Context.MODE_PRIVATE)
 
     fun read(): TmdbHomeData? = runCatching {
         val raw = preferences.getString("catalogue", null) ?: return null

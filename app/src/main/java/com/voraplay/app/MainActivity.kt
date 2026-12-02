@@ -192,7 +192,7 @@ private fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text("VORAPLAY", color = accent, fontSize = 17.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                    Text("MOVIES  •  SERIES  •  DISCOVER", color = Color.Gray,
+                    Text("TELUGU  •  TAMIL  •  MALAYALAM  •  KANNADA", color = Color.Gray,
                         fontSize = 9.sp, letterSpacing = 1.5.sp)
                 }
                 IconButton(onClick = onSearch) {
@@ -224,15 +224,15 @@ private fun HomeScreen(
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    listOf("For You", "Movies", "Series", "Genres").forEachIndexed { index, label ->
+                    listOf("For You", "Telugu first", "South Indian", "Genres").forEachIndexed { index, label ->
                         Surface(color = if (index == 0) accent.copy(alpha = 0.18f) else Color(0xFF1A1E27),
                             shape = RoundedCornerShape(50),
                             border = androidx.compose.foundation.BorderStroke(1.dp,
                                 if (index == 0) accent.copy(alpha = 0.55f) else Color(0x24FFFFFF))) {
                             Text(label, Modifier.clickable {
                                 when (label) {
-                                    "Movies" -> selected = d.popularMovies.firstOrNull()
-                                    "Series" -> selected = d.popularSeries.firstOrNull()
+                                    "Telugu first" -> selected = d.popularMovies.firstOrNull()
+                                    "South Indian" -> selected = d.trending.firstOrNull()
                                     "Genres" -> selectedGenre = d.genres.firstOrNull()
                                 }
                             }.padding(horizontal = 15.dp, vertical = 9.dp),
@@ -253,11 +253,10 @@ private fun HomeScreen(
                     genreError?.let { Text(it, color = Color.LightGray, fontSize = 12.sp) }
                     genreResults?.let { result ->
                         PosterSection("Movies", result.movies, accent, appearance.posterSize) { selected = it }
-                        PosterSection("Series", result.series, accent, appearance.posterSize) { selected = it }
-                    }
+                                            }
                 }
             } }
-            item { PosterSection("Trending now", d.trending, accent, appearance.posterSize) { selected = it } }
+            item { PosterSection("Trending South Indian movies", d.trending, accent, appearance.posterSize) { selected = it } }
             item { GenreChips(d.genres, accent) { selectedGenre = it } }
             val movies = when (appearance.defaultCatalogue) {
                 "Top rated" -> d.popularMovies.sortedByDescending { it.voteAverage }
@@ -269,9 +268,8 @@ private fun HomeScreen(
                 "Recently added" -> d.popularSeries.sortedByDescending { it.year ?: "" }
                 else -> d.popularSeries
             }
-            item { PosterSection("Popular movies", movies, accent, appearance.posterSize) { selected = it } }
-            item { PosterSection("Popular series", series, accent, appearance.posterSize) { selected = it } }
-            item { Text("Artwork and entertainment metadata supplied by TMDB.",
+            item { PosterSection("South Indian movies", movies, accent, appearance.posterSize) { selected = it } }
+                        item { Text("South Indian movie metadata supplied by TMDB. Telugu-first catalogue.",
                 Modifier.padding(horizontal = 20.dp), color = Color.Gray, fontSize = 10.sp) }
         } ?: item {
             GlassCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
