@@ -178,7 +178,7 @@ private fun HomeScreen(modifier: Modifier, accent: Color, apiKey: String, watchl
         }
     }
     selected?.let { title ->
-        TitleDetailsDialog(title, apiKey, watchlistStore) { selected = null }
+        FullScreenDetailsDialog(title, apiKey, watchlistStore) { selected = null }
     }
 }
 
@@ -407,7 +407,7 @@ private fun SearchScreen(modifier: Modifier, apiKey: String, watchlistStore: Wat
             }
         }
         selectedTitle?.let { selected ->
-            TitleDetailsDialog(selected, apiKey, watchlistStore) { selectedTitle = null }
+            FullScreenDetailsDialog(selected, apiKey, watchlistStore) { selectedTitle = null }
         }
     }
 }

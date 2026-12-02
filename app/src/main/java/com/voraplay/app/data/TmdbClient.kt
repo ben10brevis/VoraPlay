@@ -21,12 +21,15 @@ data class TmdbTitle(
 
 
 data class TmdbPerson(val name: String, val role: String)
+data class TmdbSeason(val seasonNumber: Int, val name: String, val episodeCount: Int)
+data class TmdbEpisode(val episodeNumber: Int, val name: String, val overview: String?, val airDate: String?, val runtime: Int?)
 data class TmdbDetails(
     val genres: List<String>,
     val runtime: String?,
     val people: List<TmdbPerson>,
     val status: String?,
-    val tagline: String?
+    val tagline: String?,
+    val seasons: List<TmdbSeason> = emptyList()
 )
 
 data class TmdbHomeData(
@@ -115,15 +118,44 @@ class TmdbClient(private val apiKey: String) {
                     }
                 }
             }
+            val seasonsArray = json.optJSONArray("seasons")
+            val seasons = buildList {
+                if (seasonsArray != null) for (i in 0 until seasonsArray.length()) {
+                    val season = seasonsArray.optJSONObject(i) ?: continue
+                    val number = season.optInt("season_number", -1)
+                    if (number >= 0) add(TmdbSeason(number, season.optString("name", "Season $number"),
+                        season.optInt("episode_count", 0)))
+                }
+            }
             TmdbDetails(
                 genres = genres,
                 runtime = runtime,
                 people = people,
                 status = json.optString("status").takeIf { it.isNotBlank() },
-                tagline = json.optString("tagline").takeIf { it.isNotBlank() }
+                tagline = json.optString("tagline").takeIf { it.isNotBlank() },
+                seasons = seasons
             )
         }
     }
+
+    suspend fun seasonEpisodes(title: TmdbTitle, seasonNumber: Int): Result<List<TmdbEpisode>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(apiKey.isNotBlank()) { "Add your TMDB API key in Settings first." }
+                val json = request("https://api.themoviedb.org/3/tv/\${title.id}/season/$seasonNumber?api_key=$apiKey")
+                val array = json.optJSONArray("episodes")
+                buildList {
+                    if (array != null) for (i in 0 until array.length()) {
+                        val episode = array.optJSONObject(i) ?: continue
+                        val number = episode.optInt("episode_number")
+                        add(TmdbEpisode(number, episode.optString("name", "Episode $number"),
+                            episode.optString("overview").takeIf { it.isNotBlank() },
+                            episode.optString("air_date").takeIf { it.isNotBlank() },
+                            episode.optInt("runtime").takeIf { it > 0 }))
+                    }
+                }
+            }
+        }
 
     suspend fun search(query: String): Result<List<TmdbTitle>> =
         withContext(Dispatchers.IO) {
