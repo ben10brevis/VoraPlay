@@ -1,0 +1,202 @@
+package com.voraplay.app.addons
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class AddonManifest(
+    val id: String,
+    val name: String,
+    val version: String,
+    val description: String,
+    val manifestUrl: String,
+    val baseUrl: String,
+    val streamPath: String,
+    val enabled: Boolean = true
+)
+
+data class AddonStream(
+    val addonName: String,
+    val name: String,
+    val title: String,
+    val url: String,
+    val quality: String?,
+    val language: String?,
+    val description: String?
+)
+
+data class AddonInstallResult(val installed: List<AddonManifest>, val errors: List<String>)
+
+class AddonStore(context: Context) {
+    private val prefs = context.getSharedPreferences("voraplay_addons", Context.MODE_PRIVATE)
+
+    fun all(): List<AddonManifest> = runCatching {
+        val raw = prefs.getString("installed", "[]") ?: "[]"
+        val array = JSONArray(raw)
+        (0 until array.length()).mapNotNull { i ->
+            val o = array.optJSONObject(i) ?: return@mapNotNull null
+            AddonManifest(
+                id = o.optString("id"), name = o.optString("name"),
+                version = o.optString("version"), description = o.optString("description"),
+                manifestUrl = o.optString("manifestUrl"), baseUrl = o.optString("baseUrl"),
+                streamPath = o.optString("streamPath", "/stream/{type}/{id}.json"),
+                enabled = o.optBoolean("enabled", true)
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun save(items: List<AddonManifest>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id); put("name", item.name); put("version", item.version)
+                put("description", item.description); put("manifestUrl", item.manifestUrl)
+                put("baseUrl", item.baseUrl); put("streamPath", item.streamPath)
+                put("enabled", item.enabled)
+            })
+        }
+        prefs.edit().putString("installed", array.toString()).apply()
+    }
+
+    fun setEnabled(id: String, enabled: Boolean) =
+        save(all().map { if (it.id == id) it.copy(enabled = enabled) else it })
+
+    fun remove(id: String) = save(all().filterNot { it.id == id })
+}
+
+class AddonRepository(private val store: AddonStore) {
+    suspend fun installRepository(url: String): AddonInstallResult = withContext(Dispatchers.IO) {
+        val clean = validateHttpsUrl(url)
+        val root = fetchJson(clean)
+        val manifestUrls = if (root.has("addons")) {
+            val entries = root.optJSONArray("addons") ?: JSONArray()
+            (0 until entries.length()).mapNotNull { index ->
+                val item = entries.opt(index)
+                when (item) {
+                    is String -> item
+                    is JSONObject -> item.optString("manifest").takeIf(String::isNotBlank)
+                    else -> null
+                }
+            }
+        } else listOf(clean)
+
+        val installed = mutableListOf<AddonManifest>()
+        val errors = mutableListOf<String>()
+        manifestUrls.forEach { manifestUrl ->
+            runCatching { parseManifest(manifestUrl) }
+                .onSuccess { manifest ->
+                    val current = store.all().filterNot { it.id == manifest.id }
+                    store.save(current + manifest)
+                    installed += manifest
+                }
+                .onFailure { errors += "${manifestUrl}: ${it.message ?: "Invalid add-on"}" }
+        }
+        AddonInstallResult(installed, errors)
+    }
+
+    suspend fun refresh(): AddonInstallResult = withContext(Dispatchers.IO) {
+        val updated = mutableListOf<AddonManifest>()
+        val errors = mutableListOf<String>()
+        store.all().forEach { old ->
+            runCatching { parseManifest(old.manifestUrl).copy(enabled = old.enabled) }
+                .onSuccess { updated += it }
+                .onFailure { errors += "${old.name}: ${it.message ?: "Refresh failed"}"; updated += old }
+        }
+        store.save(updated)
+        AddonInstallResult(updated, errors)
+    }
+
+    suspend fun discoverStreams(
+        title: String, year: String?, mediaType: String, tmdbId: String
+    ): Pair<List<AddonStream>, List<String>> = withContext(Dispatchers.IO) {
+        val streams = mutableListOf<AddonStream>()
+        val errors = mutableListOf<String>()
+        store.all().filter { it.enabled }.forEach { addon ->
+            runCatching {
+                val type = if (mediaType == "tv") "series" else "movie"
+                val id = "tmdb:$tmdbId"
+                val path = addon.streamPath
+                    .replace("{type}", type)
+                    .replace("{id}", encode(id))
+                    .replace("{title}", encode(title))
+                    .replace("{year}", encode(year.orEmpty()))
+                    .replace("{tmdbId}", encode(tmdbId))
+                val endpoint = if (path.startsWith("https://")) path else addon.baseUrl.trimEnd('/') + "/" + path.trimStart('/')
+                val json = fetchJson(endpoint)
+                val list = json.optJSONArray("streams") ?: JSONArray()
+                (0 until list.length()).forEach { index ->
+                    val item = list.optJSONObject(index) ?: return@forEach
+                    val url = item.optString("url").ifBlank { item.optString("externalUrl") }
+                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                        streams += AddonStream(
+                            addonName = addon.name,
+                            name = item.optString("name", addon.name),
+                            title = item.optString("title", title),
+                            url = url,
+                            quality = item.optString("quality").takeIf(String::isNotBlank),
+                            language = item.optString("language").takeIf(String::isNotBlank),
+                            description = item.optString("description").takeIf(String::isNotBlank)
+                        )
+                    }
+                }
+            }.onFailure { errors += "${addon.name}: ${it.message ?: "Stream lookup failed"}" }
+        }
+        streams to errors
+    }
+
+    private fun parseManifest(manifestUrl: String): AddonManifest {
+        val url = validateHttpsUrl(manifestUrl)
+        val json = fetchJson(url)
+        val id = json.optString("id").trim()
+        val name = json.optString("name").trim()
+        require(id.isNotBlank() && name.isNotBlank()) { "Manifest must include id and name" }
+        val resources = json.optJSONArray("resources")
+        require(resources == null || (0 until resources.length()).any {
+            val r = resources.opt(it)
+            if (r is String) r == "stream" else (r as? JSONObject)?.optString("name") == "stream"
+        }) { "This add-on does not expose the stream resource" }
+        val base = URL(url)
+        val baseUrl = "${base.protocol}://${base.host}" + if (base.port != -1) ":${base.port}" else ""
+        val customPath = json.optString("streamPath").takeIf(String::isNotBlank)
+        val template = json.optString("streamUrlTemplate").takeIf(String::isNotBlank)
+        val streamPath = customPath ?: template ?: "/stream/{type}/{id}.json"
+        return AddonManifest(
+            id = id, name = name,
+            version = json.optString("version", "1.0.0"),
+            description = json.optString("description"),
+            manifestUrl = url, baseUrl = baseUrl, streamPath = streamPath
+        )
+    }
+
+    private fun fetchJson(address: String): JSONObject {
+        val safe = validateHttpsUrl(address)
+        val connection = URL(safe).openConnection() as HttpURLConnection
+        connection.connectTimeout = 12_000
+        connection.readTimeout = 18_000
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Accept", "application/json")
+        return try {
+            val code = connection.responseCode
+            require(code in 200..299) { "Server returned HTTP $code" }
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            require(body.length <= 2_000_000) { "Manifest or stream response is too large" }
+            JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun validateHttpsUrl(value: String): String {
+        val parsed = URL(value.trim())
+        require(parsed.protocol.equals("https", true)) { "Only HTTPS add-on URLs are accepted" }
+        require(parsed.host.isNotBlank() && parsed.userInfo == null) { "Invalid add-on URL" }
+        return parsed.toString()
+    }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
+}
