@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.voraplay.app.data.*
+import com.voraplay.app.addons.AddonStore
+import com.voraplay.app.addons.AddonsScreen
 import kotlinx.coroutines.launch
 
 private val Ink = Color(0xFF08090D)
@@ -44,6 +46,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val preferences = PreferenceStore(applicationContext)
         val watchlistStore = WatchlistStore(applicationContext)
+        val addonStore = AddonStore(applicationContext)
         setContent {
             val appearance by preferences.appearance.collectAsState(initial = AppearancePreferences())
             VoraPlayApp(
@@ -52,6 +55,7 @@ class MainActivity : ComponentActivity() {
                     lifecycleScope.launch { preferences.update(transform) }
                 },
                 watchlistStore = watchlistStore,
+                addonStore = addonStore,
             )
         }
     }
@@ -62,6 +66,7 @@ private fun VoraPlayApp(
     appearance: AppearancePreferences,
     onAppearanceChange: ((AppearancePreferences) -> AppearancePreferences) -> Unit,
     watchlistStore: WatchlistStore,
+    addonStore: AddonStore,
 ) {
     var page by remember { mutableStateOf("Home") }
     val accent = when (appearance.accent) {
@@ -86,11 +91,12 @@ private fun VoraPlayApp(
             containerColor = appBackground,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xEE101116)) {
-                    listOf("Home", "Search", "Library", "Settings").forEach { item ->
+                    listOf("Home", "Search", "Add-ons", "Library", "Settings").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
                             "Search" -> Icons.Default.Search
                             "Library" -> Icons.Default.Bookmarks
+                            "Add-ons" -> Icons.Default.Extension
                             else -> Icons.Default.Settings
                         }
                         NavigationBarItem(
@@ -109,6 +115,7 @@ private fun VoraPlayApp(
                 )
                 "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance)
                 "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
+                "Add-ons" -> AddonsScreen(Modifier.padding(padding), addonStore)
                 else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance,
                     onSearch = { page = "Search" })
             }
