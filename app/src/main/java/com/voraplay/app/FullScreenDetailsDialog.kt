@@ -281,14 +281,22 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
         )
     }
     activeAddonPlayback?.let { stream ->
-        MediaPlayerDialog(streamUrl = stream.url, title = stream.title.ifBlank { title.title },
-            onDismiss = { activeAddonPlayback = null })
+        MediaPlayerDialog(
+            streamUrl = stream.url,
+            title = stream.title.ifBlank { title.title },
+            onDismiss = { activeAddonPlayback = null },
+            requestHeaders = stream.requestHeaders,
+            subtitles = stream.subtitles,
+            mimeType = stream.mimeType,
+            sourceLabel = "VoraPlay · ${stream.addonName}"
+        )
     }
     activePlayback?.let { playback ->
         MediaPlayerDialog(
             streamUrl = playback.streamUrl,
             title = playback.filename.ifBlank { title.title },
-            onDismiss = { activePlayback = null }
+            onDismiss = { activePlayback = null },
+            sourceLabel = "VoraPlay · Telegram FileBot"
         )
     }
 }
