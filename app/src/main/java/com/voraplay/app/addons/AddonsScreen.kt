@@ -1,5 +1,6 @@
 package com.voraplay.app.addons
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 private val AddonAccent = Color(0xFFB7D7FF)
@@ -30,6 +32,13 @@ fun AddonsScreen(modifier: Modifier = Modifier, store: AddonStore) {
     var status by remember { mutableStateOf("Install add-ons from a repository URL or a direct manifest URL.") }
     var busy by remember { mutableStateOf(false) }
     var errors by remember { mutableStateOf<List<String>>(emptyList()) }
+    val context = LocalContext.current
+    var titleQuery by remember { mutableStateOf("") }
+    var tmdbId by remember { mutableStateOf("") }
+    var releaseYear by remember { mutableStateOf("") }
+    var mediaType by remember { mutableStateOf("movie") }
+    var streams by remember { mutableStateOf<List<AddonStream>>(emptyList()) }
+    var streamStatus by remember { mutableStateOf("Search installed add-ons for a title.") }
 
     fun sync() { installed = store.all() }
 
@@ -89,6 +98,75 @@ fun AddonsScreen(modifier: Modifier = Modifier, store: AddonStore) {
                 }
                 Text(status, color = Color.LightGray, fontSize = 11.sp)
                 errors.forEach { Text(it, color = Color(0xFFFFB4AB), fontSize = 10.sp) }
+            }
+        }
+        item {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                    .background(AddonSurface).border(1.dp, Color(0x30FFFFFF), RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Text("Find streams", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Search enabled add-ons for a title. Use its TMDB ID so the source request is unambiguous.",
+                    color = Color.Gray, fontSize = 11.sp)
+                OutlinedTextField(titleQuery, { titleQuery = it }, modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Movie or series title") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(tmdbId, { tmdbId = it.filter(Char::isDigit) },
+                        modifier = Modifier.weight(1f), label = { Text("TMDB ID") }, singleLine = true)
+                    OutlinedTextField(releaseYear, { releaseYear = it.filter(Char::isDigit).take(4) },
+                        modifier = Modifier.width(104.dp), label = { Text("Year") }, singleLine = true)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = mediaType == "movie", onClick = { mediaType = "movie" },
+                        label = { Text("Movie") })
+                    FilterChip(selected = mediaType == "tv", onClick = { mediaType = "tv" },
+                        label = { Text("Series") })
+                }
+                Button(
+                    enabled = !busy && titleQuery.isNotBlank() && tmdbId.isNotBlank() && installed.any { it.enabled },
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        busy = true
+                        streams = emptyList()
+                        streamStatus = "Checking enabled add-ons…"
+                        scope.launch {
+                            val result = repository.discoverStreams(titleQuery.trim(),
+                                releaseYear.ifBlank { null }, mediaType, tmdbId)
+                            streams = result.first
+                            errors = result.second
+                            streamStatus = if (streams.isEmpty()) "No compatible streams were returned."
+                                else "${streams.size} source(s) found."
+                            busy = false
+                        }
+                    }
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (busy) "Searching sources…" else "Find available sources")
+                }
+                Text(streamStatus, color = Color.LightGray, fontSize = 11.sp)
+                streams.forEach { stream ->
+                    Surface(
+                        color = Color(0xFF222A36), shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(stream.name, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(listOfNotNull(stream.addonName, stream.quality, stream.language)
+                                    .joinToString(" · "), color = Color.Gray, fontSize = 10.sp)
+                                stream.description?.let { Text(it, color = Color.LightGray, fontSize = 10.sp) }
+                            }
+                            IconButton(onClick = {
+                                context.startActivity(Intent(context, AddonPlayerActivity::class.java)
+                                    .putExtra(AddonPlayerActivity.EXTRA_URL, stream.url))
+                            }) { Icon(Icons.Default.PlayCircle, contentDescription = "Play source", tint = AddonAccent) }
+                        }
+                    }
+                }
             }
         }
         item {
