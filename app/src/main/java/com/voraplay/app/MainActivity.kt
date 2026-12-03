@@ -36,8 +36,9 @@ import com.voraplay.app.addons.AddonStore
 import com.voraplay.app.addons.AddonsScreen
 import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF08090D)
-private val Ice = Color(0xFFB7D7FF)
+private val Ink = Color(0xFF071326)
+private val Ice = Color(0xFF1687E8)
+private val NetflixRed = Color(0xFF1687E8)
 private const val TMDB_BACKEND_URL = "https://voraplay-tmdb.b9676366443.workers.dev"
 private val LocalAppearance = staticCompositionLocalOf { AppearancePreferences() }
 
@@ -77,10 +78,10 @@ private fun VoraPlayApp(
         else -> Ice
     }
     val appBackground = when (appearance.theme) {
-        "AMOLED" -> Color.Black
-        "Material You" -> Color(0xFF111820)
-        "Frosted Glass" -> Color(0xFF0D1119)
-        else -> Color(0xFF080B12)
+        "AMOLED" -> Color(0xFF030812)
+        "Material You" -> Color(0xFF101D31)
+        "Frosted Glass" -> Color(0xFF0B1728)
+        else -> Color(0xFF071326)
     }
     CompositionLocalProvider(LocalAppearance provides appearance) {
     MaterialTheme(colorScheme = darkColorScheme(
@@ -90,7 +91,12 @@ private fun VoraPlayApp(
         Scaffold(
             containerColor = appBackground,
             bottomBar = {
-                NavigationBar(containerColor = Color(0xEE101116)) {
+                NavigationBar(
+                    containerColor = Color(0xF5071427),
+                    contentColor = Color.White,
+                    tonalElevation = 0.dp,
+                    windowInsets = NavigationBarDefaults.windowInsets
+                ) {
                     listOf("Home", "Search", "Add-ons", "Library", "Settings").forEach { item ->
                         val icon = when (item) {
                             "Home" -> Icons.Default.Home
@@ -103,7 +109,14 @@ private fun VoraPlayApp(
                             selected = page == item,
                             onClick = { page = item },
                             icon = { Icon(icon, contentDescription = item) },
-                            label = { Text(item, fontSize = 10.sp) }
+                            label = { Text(item, fontSize = 10.sp, fontWeight = if (page == item) FontWeight.Bold else FontWeight.Normal) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = NetflixRed,
+                                selectedTextColor = Color.White,
+                                indicatorColor = NetflixRed.copy(alpha = 0.22f),
+                                unselectedIconColor = Color(0xFF8D8D8D),
+                                unselectedTextColor = Color(0xFF8D8D8D)
+                            )
                         )
                     }
                 }
@@ -188,22 +201,32 @@ private fun HomeScreen(
         }
     }
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(25.dp)
+    ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("VORAPLAY", color = accent, fontSize = 17.sp,
-                        fontWeight = FontWeight.Black, letterSpacing = 3.sp)
-                    Text("TELUGU FIRST  •  SOUTH INDIAN CINEMA", color = Color.Gray,
-                        fontSize = 9.sp, letterSpacing = 1.5.sp)
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xF5071427))
+                    .padding(horizontal = 20.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("V", color = Color(0xFF36A4FF), fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Text("ORAPLAY", color = Color.White, fontSize = 19.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
+                Text("STREAMING", color = Color(0xFF8FAACB), fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.width(13.dp))
                 IconButton(onClick = onSearch) {
-                    Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White)
+                    Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.White,
+                        modifier = Modifier.size(25.dp))
                 }
                 Icon(Icons.Default.AccountCircle, contentDescription = "Profile",
-                    tint = Color.LightGray, modifier = Modifier.size(27.dp))
+                    tint = Color(0xFFBDBDBD), modifier = Modifier.size(27.dp))
             }
         }
         if (loading && data == null) {
@@ -223,7 +246,10 @@ private fun HomeScreen(
             val featured = d.trending.firstOrNull { it.backdropPath != null }
                 ?: d.trending.firstOrNull() ?: d.popularMovies.firstOrNull()
             if (featured != null) item {
-                HeroSpotlight(featured, accent, onMore = { selected = featured }, onSearch = onSearch)
+                HeroSpotlight(featured, NetflixRed, onMore = { selected = featured }, onSearch = onSearch)
+            }
+            if (d.trending.isNotEmpty()) item {
+                PosterSection("Trending now", d.trending, NetflixRed, "Default") { selected = it }
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -271,8 +297,8 @@ private fun HomeScreen(
                 "Recently added" -> d.otherSouthIndianMovies.sortedByDescending { it.year ?: "" }
                 else -> d.otherSouthIndianMovies
             }
-            item { PosterSection("Telugu movies", teluguMovies, accent, appearance.posterSize) { selected = it } }
-            item { PosterSection("Tamil • Malayalam • Kannada", otherMovies, accent, appearance.posterSize) { selected = it } }
+            item { PosterSection("Telugu originals", teluguMovies, NetflixRed, appearance.posterSize) { selected = it } }
+            item { PosterSection("Across South India", otherMovies, NetflixRed, appearance.posterSize) { selected = it } }
             item { GenreChips(d.genres, accent) { selectedGenre = it } }
                         item { Text("South Indian movie metadata supplied by TMDB. Telugu-first catalogue; dubbed audio availability is not guaranteed.",
                 Modifier.padding(horizontal = 20.dp), color = Color.Gray, fontSize = 10.sp) }
@@ -296,8 +322,8 @@ private fun HomeScreen(
 private fun HeroSpotlight(
     title: TmdbTitle, accent: Color, onMore: () -> Unit, onSearch: () -> Unit
 ) {
-    Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(470.dp)
-        .clip(RoundedCornerShape(28.dp)).background(Color(0xFF171B24))) {
+    Box(Modifier.fillMaxWidth().height(490.dp)
+        .background(Color(0xFF101010))) {
         val artwork = title.backdropUrl ?: title.posterUrl ?: (title.backdropPath ?: title.posterPath)?.let { "https://image.tmdb.org/t/p/w1280" + it }
         artwork?.let { path ->
             coil.compose.AsyncImage(
@@ -307,39 +333,44 @@ private fun HeroSpotlight(
             )
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color(0x18000000), Color(0x33000000), Color(0xF5080B12), Color(0xFF080B12)
+            Color(0x08000000), Color(0x12000000), Color(0xA8000000),
+            Color(0xF5050505), Color(0xFF050505)
         ))))
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                Surface(color = accent, shape = RoundedCornerShape(4.dp)) {
-                    Text("VORA SPOTLIGHT", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        color = Color(0xFF080B12), fontSize = 9.sp,
+                Surface(color = NetflixRed, shape = RoundedCornerShape(3.dp)) {
+                    Text("VORA+ SPOTLIGHT", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        color = Color.White, fontSize = 9.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 }
                 Text(title.mediaType.uppercase(), color = Color.LightGray,
                     fontSize = 10.sp, letterSpacing = 1.2.sp)
             }
-            Text(title.title, fontSize = 32.sp, lineHeight = 36.sp,
+            Text(title.title, fontSize = 34.sp, lineHeight = 38.sp,
                 fontWeight = FontWeight.ExtraBold, maxLines = 2)
-            Text(listOfNotNull(title.year,
+            Text(listOfNotNull(title.year, title.mediaType.uppercase(),
                 if (title.voteAverage > 0) "★ " + "%.1f".format(title.voteAverage) else null)
-                .joinToString("  ·  "), color = accent, fontSize = 12.sp)
+                .joinToString("  ·  "), color = Color(0xFFBDBDBD), fontSize = 11.sp)
             title.overview?.takeIf { it.isNotBlank() }?.let {
                 Text(it, color = Color(0xFFD8DCE4), fontSize = 12.sp,
                     lineHeight = 18.sp, maxLines = 3)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onMore, modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(5.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White,
                         contentColor = Color.Black)) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Spacer(Modifier.width(7.dp)); Text("Explore", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(5.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF777777)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {
                     Icon(Icons.Default.Info, contentDescription = null)
                     Spacer(Modifier.width(7.dp)); Text("More info")
-                }
-                OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Search, contentDescription = null)
-                    Spacer(Modifier.width(7.dp)); Text("Explore")
                 }
             }
         }
@@ -459,13 +490,14 @@ private fun PosterSection(
     onSelect: (TmdbTitle) -> Unit
 ) {
     if (titles.isEmpty()) return
-    val cardWidth = when (posterSize) { "Compact" -> 112.dp; "Large" -> 154.dp; else -> 132.dp }
-    val posterHeight = when (posterSize) { "Compact" -> 164.dp; "Large" -> 226.dp; else -> 194.dp }
+    val cardWidth = when (posterSize) { "Compact" -> 104.dp; "Large" -> 142.dp; else -> 120.dp }
+    val posterHeight = when (posterSize) { "Compact" -> 156.dp; "Large" -> 212.dp; else -> 180.dp }
     Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(heading, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("SEE ALL", color = accent, fontSize = 9.sp,
+            Text(heading, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                color = Color.White)
+            Text("VIEW ALL  ›", color = accent, fontSize = 9.sp,
                 fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp),
@@ -474,7 +506,7 @@ private fun PosterSection(
                 Column(Modifier.width(cardWidth).clickable { onSelect(title) },
                     verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Box(Modifier.fillMaxWidth().height(posterHeight)
-                        .clip(RoundedCornerShape(13.dp)).background(Color(0xFF202631))) {
+                        .clip(RoundedCornerShape(6.dp)).background(Color(0xFF202020))) {
                         (title.posterUrl ?: title.posterPath?.let { "https://image.tmdb.org/t/p/w342" + it })?.let { path ->
                             coil.compose.AsyncImage(
                                 model = path,

@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
-private val AddonAccent = Color(0xFFB7D7FF)
-private val AddonSurface = Color(0xFF171C26)
+private val AddonAccent = Color(0xFF69B7FF)
+private val AddonSurface = Color(0xFF0D1B2E)
 
 @Composable
 fun AddonsScreen(modifier: Modifier = Modifier, store: AddonStore) {
@@ -151,7 +151,7 @@ fun AddonsScreen(modifier: Modifier = Modifier, store: AddonStore) {
                 Text(streamStatus, color = Color.LightGray, fontSize = 11.sp)
                 streams.forEach { stream ->
                     Surface(
-                        color = Color(0xFF222A36), shape = RoundedCornerShape(14.dp),
+                        color = Color(0xFF172B45), shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
