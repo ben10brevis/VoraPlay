@@ -200,7 +200,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("▶ Play") }
+                    ) { Text("Telegram") }
                     OutlinedButton(onClick = {
                         if (saved) watchlistStore.remove(title) else watchlistStore.add(title)
                         saved = !saved
