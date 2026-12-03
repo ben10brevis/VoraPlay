@@ -155,7 +155,6 @@ class AddonRepository(private val store: AddonStore) {
                             language = item.optString("language").takeIf(String::isNotBlank),
                             description = item.optString("description").takeIf(String::isNotBlank),
                             requestHeaders = jsonObjectToStringMap(item.optJSONObject("headers")),
-                            responseHeaders = jsonObjectToStringMap(item.optJSONObject("responseHeaders")),
                             subtitles = parseAddonSubtitles(item.optJSONArray("subtitles")),
                             mimeType = item.optString("mimeType").takeIf(String::isNotBlank),
                             streamType = item.optString("type").takeIf(String::isNotBlank),
@@ -220,20 +219,6 @@ class AddonRepository(private val store: AddonStore) {
     private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 }
 
-
-private fun jsonObjectToStringMap(value: JSONObject?): Map<String, String> {
-    if (value == null) return emptyMap()
-    return buildMap {
-        val keys = value.keys()
-        while (keys.hasNext()) {
-            val key = keys.next()
-            val headerValue = value.optString(key).trim()
-            if (key.isNotBlank() && headerValue.isNotBlank() &&
-                !key.equals("Range", ignoreCase = true)
-            ) put(key.trim(), headerValue)
-        }
-    }
-}
 
 private fun parseAddonSubtitles(value: JSONArray?): List<AddonSubtitle> {
     if (value == null) return emptyList()
