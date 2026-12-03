@@ -88,10 +88,10 @@ The endpoint returns a JSON object with a `streams` array:
 }
 ```
 
-Only HTTPS stream, separate-audio, and subtitle URLs are accepted. Optional `headers` are sent with media requests. `type` or `mimeType` identifies the stream format; `audioUrl` supplies a separate audio rendition; `subtitles` supplies external subtitle tracks. VoraPlay passes these fields into its shared player adapter, which configures Media3 playback, source headers, external subtitle tracks, and separate audio merging.
+Only HTTPS stream, separate-audio, and subtitle URLs are accepted. Optional `headers` are sent with media requests. `type` or `mimeType` identifies the stream format; `audioUrl` supplies a separate audio rendition; `subtitles` supplies external subtitle tracks. VoraPlay passes these fields into its shared player adapter, which configures libmpv playback, source headers, external subtitle tracks, and separate audio merging. Media3 is retained as a fallback engine.
 
 ## Current compatibility scope
 
-This implementation supports VoraPlay's declarative HTTPS JSON manifest and stream protocol, plus the common `/stream/{type}/{id}.json` endpoint shape. It is not a drop-in JavaScript runtime for every CinemaOS or Stremio add-on: add-ons that require executable JavaScript, custom authentication flows, catalogs, or provider-specific runtimes need additional adapters before they can work. The current player adapter is still Media3 ExoPlayer; the separate libmpv engine used by CinemaOS/Nuvio has not yet been ported.
+This implementation supports VoraPlay's declarative HTTPS JSON manifest and stream protocol, plus the common `/stream/{type}/{id}.json` endpoint shape. It is not a drop-in JavaScript runtime for every CinemaOS or Stremio add-on: add-ons that require executable JavaScript, custom authentication flows, catalogs, or provider-specific runtimes need additional adapters before they can work. The Android player now uses the libmpv engine with a Media3 fallback. The full CinemaOS/Nuvio player interface and advanced track/subtitle controls are not yet ported.
 
 Install only add-ons you trust and use sources you are authorized to access.
