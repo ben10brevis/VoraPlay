@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MergingMediaSource
 import com.voraplay.app.addons.AddonSubtitle
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
@@ -39,10 +40,11 @@ fun MediaPlayerDialog(
     requestHeaders: Map<String, String> = emptyMap(),
     subtitles: List<AddonSubtitle> = emptyList(),
     mimeType: String? = null,
+    audioUrl: String? = null,
     sourceLabel: String = "VoraPlay · Add-on source"
 ) {
     val context = LocalContext.current
-    var playbackError by remember(streamUrl, requestHeaders, subtitles, mimeType) { mutableStateOf<String?>(null) }
+    var playbackError by remember(streamUrl, requestHeaders, subtitles, mimeType, audioUrl) { mutableStateOf<String?>(null) }
     var playbackState by remember(streamUrl) { mutableIntStateOf(Player.STATE_IDLE) }
     var bufferedPercent by remember(streamUrl) { mutableIntStateOf(0) }
     var bufferedSeconds by remember(streamUrl) { mutableIntStateOf(0) }
@@ -57,13 +59,14 @@ fun MediaPlayerDialog(
             .setUserAgent("VoraPlay-Android")
             .setDefaultRequestProperties(requestHeaders)
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         ExoPlayer.Builder(context)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+            .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .build()
             .apply {
@@ -80,7 +83,16 @@ fun MediaPlayerDialog(
                     .setMimeType(mimeType ?: streamMimeType(streamUrl))
                     .setSubtitleConfigurations(subtitleConfigurations)
                     .build()
-                setMediaItem(mediaItem)
+                if (audioUrl.isNullOrBlank()) {
+                    setMediaItem(mediaItem)
+                } else {
+                    setMediaSource(
+                        MergingMediaSource(
+                            mediaSourceFactory.createMediaSource(mediaItem),
+                            mediaSourceFactory.createMediaSource(MediaItem.fromUri(audioUrl))
+                        )
+                    )
+                }
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
                         playbackState = state
