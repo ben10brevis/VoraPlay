@@ -237,6 +237,8 @@ private class VoraMpvView(context: Context) : MpvSurfaceView(context, "gpu-next"
         surfaceReady.await()
         withContext(mpvDispatcher) {
             check(!released.get()) { "Player was closed before the source opened." }
+            val userAgent = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+            mpv.setPropertyString("user-agent", userAgent ?: "VoraPlay-Android")
             val serializedHeaders = headers
                 .filterKeys { !it.equals("User-Agent", ignoreCase = true) }
                 .map { (key, value) -> "${key}: ${value.replace(",", "\\,")}" }
