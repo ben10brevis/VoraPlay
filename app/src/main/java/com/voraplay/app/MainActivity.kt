@@ -36,9 +36,9 @@ import com.voraplay.app.addons.AddonStore
 import com.voraplay.app.addons.AddonsScreen
 import kotlinx.coroutines.launch
 
-private val Ink = Color(0xFF050505)
-private val Ice = Color(0xFFE50914)
-private val NetflixRed = Color(0xFFE50914)
+private val Ink = Color(0xFF071326)
+private val Ice = Color(0xFF1687E8)
+private val NetflixRed = Color(0xFF1687E8)
 private const val TMDB_BACKEND_URL = "https://voraplay-tmdb.b9676366443.workers.dev"
 private val LocalAppearance = staticCompositionLocalOf { AppearancePreferences() }
 
@@ -78,10 +78,10 @@ private fun VoraPlayApp(
         else -> Ice
     }
     val appBackground = when (appearance.theme) {
-        "AMOLED" -> Color.Black
-        "Material You" -> Color(0xFF111820)
-        "Frosted Glass" -> Color(0xFF0D1119)
-        else -> Color(0xFF080B12)
+        "AMOLED" -> Color(0xFF030812)
+        "Material You" -> Color(0xFF101D31)
+        "Frosted Glass" -> Color(0xFF0B1728)
+        else -> Color(0xFF071326)
     }
     CompositionLocalProvider(LocalAppearance provides appearance) {
     MaterialTheme(colorScheme = darkColorScheme(
@@ -92,7 +92,7 @@ private fun VoraPlayApp(
             containerColor = appBackground,
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xF5080808),
+                    containerColor = Color(0xF5071427),
                     contentColor = Color.White,
                     tonalElevation = 0.dp,
                     windowInsets = NavigationBarDefaults.windowInsets
@@ -113,7 +113,7 @@ private fun VoraPlayApp(
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = NetflixRed,
                                 selectedTextColor = Color.White,
-                                indicatorColor = NetflixRed.copy(alpha = 0.14f),
+                                indicatorColor = NetflixRed.copy(alpha = 0.22f),
                                 unselectedIconColor = Color(0xFF8D8D8D),
                                 unselectedTextColor = Color(0xFF8D8D8D)
                             )
@@ -208,17 +208,17 @@ private fun HomeScreen(
     ) {
         item {
             Row(
-                Modifier.fillMaxWidth().background(Color(0xF5060606))
+                Modifier.fillMaxWidth().background(Color(0xF5071427))
                     .padding(horizontal = 20.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("V", color = NetflixRed, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Text("V", color = Color(0xFF36A4FF), fontSize = 27.sp, fontWeight = FontWeight.Black)
                     Text("ORAPLAY", color = Color.White, fontSize = 19.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.5.sp)
                 }
-                Text("MOVIES", color = Color(0xFFBDBDBD), fontSize = 10.sp,
+                Text("STREAMING", color = Color(0xFF8FAACB), fontSize = 10.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Spacer(Modifier.width(13.dp))
                 IconButton(onClick = onSearch) {
@@ -341,7 +341,7 @@ private fun HeroSpotlight(
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 Surface(color = NetflixRed, shape = RoundedCornerShape(3.dp)) {
-                    Text("VORA ORIGINAL PICK", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    Text("VORA+ SPOTLIGHT", Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         color = Color.White, fontSize = 9.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.sp)
                 }
@@ -363,7 +363,7 @@ private fun HeroSpotlight(
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White,
                         contentColor = Color.Black)) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.width(7.dp)); Text("Explore title", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(7.dp)); Text("Explore", fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(5.dp),
