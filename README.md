@@ -10,7 +10,7 @@ VoraPlay is an Android movie and series discovery app built with Kotlin and Jetp
 - Liquid Glass-inspired dark interface and appearance customizations.
 - TMDB movie and series discovery, search, artwork, ratings, synopsis, cast, and episode details.
 - Optional private Telegram document search through the authenticated FileBot API.
-- Built-in Media3 ExoPlayer playback for add-on stream URLs and FileBot's HTTP byte-range stream endpoint.
+- Shared Media3 player adapter for add-on and FileBot streams, including source request headers, external subtitles, stream-type detection, and separate audio-track merging.
 - FileBot connection URL and API key stored with Android Keystore-backed encrypted preferences.
 - Supports Telegram documents up to 4 GiB, subject to Telegram and hosting limits.
 
@@ -50,8 +50,13 @@ The API key is sent only to the configured HTTPS FileBot backend. The returned s
 - HTTPS JSON add-on manifests and stream endpoints
 - FileBot FastAPI + Telethon/Pyrofork streaming backend
 
+## License
+
+VoraPlay is distributed under the GNU General Public License v3. See [LICENSE](LICENSE).
+
 ## Limitations
 
-- This repository change wires the Android client to the new FileBot API, but deployment configuration is still required on your FileBot host.
+- The current player adapter uses Media3 ExoPlayer. CinemaOS/Nuvio's separate libmpv engine and full player UI/runtime have not yet been ported; this change adds the source-metadata bridge needed by that integration.
+- The FileBot integration still requires deployment configuration on your FileBot host.
 - Large-file playback depends on your hosting provider's outbound bandwidth, memory, request duration, and Telegram transfer availability.
 - Only media you own or are authorized to access should be stored and played through this integration.
