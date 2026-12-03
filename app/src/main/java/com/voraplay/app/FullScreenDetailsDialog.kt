@@ -20,10 +20,13 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import com.voraplay.app.data.*
+import com.voraplay.app.addons.AddonStore
+import com.voraplay.app.addons.AddonRepository
+import com.voraplay.app.addons.AddonStream
 import kotlinx.coroutines.launch
 
 @Composable
-fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: WatchlistStore, onDismiss: () -> Unit) {
+fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: WatchlistStore, addonStore: AddonStore, onDismiss: () -> Unit) {
     var details by remember(title, apiKey) { mutableStateOf<TmdbDetails?>(null) }
     var loading by remember(title, apiKey) { mutableStateOf(false) }
     var error by remember(title, apiKey) { mutableStateOf<String?>(null) }
@@ -33,6 +36,11 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
     var sourceError by remember(title) { mutableStateOf<String?>(null) }
     var availableFiles by remember(title) { mutableStateOf<List<Pair<TelegramDocumentMatch, TelegramDocument>>>(emptyList()) }
     var activePlayback by remember(title) { mutableStateOf<TelegramPlayback?>(null) }
+    var showAddonSources by remember(title) { mutableStateOf(false) }
+    var addonLoading by remember(title) { mutableStateOf(false) }
+    var addonError by remember(title) { mutableStateOf<String?>(null) }
+    var availableAddonStreams by remember(title) { mutableStateOf<List<AddonStream>>(emptyList()) }
+    var activeAddonPlayback by remember(title) { mutableStateOf<AddonStream?>(null) }
     var selectedSeason by remember(title) { mutableStateOf<Int?>(null) }
     var episodes by remember(title) { mutableStateOf<List<TmdbEpisode>>(emptyList()) }
     var episodesLoading by remember(title) { mutableStateOf(false) }
@@ -151,6 +159,29 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Button(
                         onClick = {
+                            showAddonSources = true
+                            addonLoading = true
+                            addonError = null
+                            availableAddonStreams = emptyList()
+                            scope.launch {
+                                val result = AddonRepository(addonStore).discoverStreams(
+                                    title = title.title,
+                                    year = title.year,
+                                    mediaType = title.mediaType,
+                                    tmdbId = title.id.toString()
+                                )
+                                availableAddonStreams = result.first
+                                addonError = result.second.takeIf { it.isNotEmpty() }?.joinToString("\n")
+                                if (availableAddonStreams.isEmpty() && addonError == null) {
+                                    addonError = "No streams were returned by your enabled add-ons."
+                                }
+                                addonLoading = false
+                            }
+                        },
+                        modifier = Modifier.weight(1.15f)
+                    ) { Text("▶ Play via Add-ons") }
+                    OutlinedButton(
+                        onClick = {
                             showSources = true
                             sourceLoading = true
                             sourceError = null
@@ -169,7 +200,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("▶ Play") }
+                    ) { Text("Telegram") }
                     OutlinedButton(onClick = {
                         if (saved) watchlistStore.remove(title) else watchlistStore.add(title)
                         saved = !saved
@@ -177,6 +208,36 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                 }
             }
         }
+    }
+    if (showAddonSources) {
+        AlertDialog(
+            onDismissRequest = { showAddonSources = false },
+            title = { Text("Available add-on streams") },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Sources for ${title.title}", color = Color.LightGray, fontSize = 12.sp)
+                    if (addonLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    addonError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 11.sp) }
+                    availableAddonStreams.forEach { stream ->
+                        Surface(color = Color(0xFF202630), shape = RoundedCornerShape(12.dp)) {
+                            TextButton(onClick = {
+                                activeAddonPlayback = stream
+                                showAddonSources = false
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(stream.name, color = Color.White, fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp)
+                                    Text(listOfNotNull(stream.addonName, stream.quality, stream.language)
+                                        .joinToString(" · "), color = Color(0xFFB7C7E8), fontSize = 10.sp)
+                                    stream.description?.let { Text(it, color = Color.LightGray, fontSize = 10.sp) }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAddonSources = false }) { Text("Close") } }
+        )
     }
     if (showSources) {
         AlertDialog(
@@ -218,6 +279,10 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
             },
             confirmButton = { TextButton(onClick = { showSources = false }) { Text("Close") } }
         )
+    }
+    activeAddonPlayback?.let { stream ->
+        MediaPlayerDialog(streamUrl = stream.url, title = stream.title.ifBlank { title.title },
+            onDismiss = { activeAddonPlayback = null })
     }
     activePlayback?.let { playback ->
         MediaPlayerDialog(

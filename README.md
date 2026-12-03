@@ -4,11 +4,13 @@ VoraPlay is an Android movie and series discovery app built with Kotlin and Jetp
 
 ## Features
 
-- Home, Search, Library, and Settings navigation — no add-ons or plugin system.
+- Home, Search, Add-ons, Library, and Settings navigation.
+- Add-on-first playback: install HTTPS manifest URLs or repository indexes, enable/disable providers, refresh manifests, discover streams from title details, and play selected streams in the built-in Media3 player.
+- Telegram FileBot remains an optional secondary source in title details.
 - Liquid Glass-inspired dark interface and appearance customizations.
 - TMDB movie and series discovery, search, artwork, ratings, synopsis, cast, and episode details.
-- Private Telegram document search through the authenticated FileBot API.
-- Built-in Media3 ExoPlayer playback using FileBot's HTTP byte-range stream endpoint.
+- Optional private Telegram document search through the authenticated FileBot API.
+- Built-in Media3 ExoPlayer playback for add-on stream URLs and FileBot's HTTP byte-range stream endpoint.
 - FileBot connection URL and API key stored with Android Keystore-backed encrypted preferences.
 - Supports Telegram documents up to 4 GiB, subject to Telegram and hosting limits.
 
@@ -30,10 +32,11 @@ The FileBot host must be deployed with `VORAPLAY_API_KEY` set, and its Telegram 
 ## Playback flow
 
 1. VoraPlay discovers a title through TMDB.
-2. When Play is tapped, the app searches the authenticated FileBot document catalogue using the title.
-3. The user selects the matching document.
-4. FileBot verifies that the Telegram message belongs to the indexed storage library and returns an opaque stream URL.
-5. Media3 plays the URL directly. FileBot translates HTTP byte-range requests into Telegram file reads, enabling seeking without downloading the complete file first.
+2. The primary Play action asks enabled add-ons for streams using the title's TMDB ID, title, year, and media type.
+3. The user selects a source and VoraPlay opens it in the built-in Media3 player.
+4. Telegram is available separately as an optional secondary source; it searches the user's own configured FileBot library.
+
+See [ADDON_PROTOCOL.md](ADDON_PROTOCOL.md) for repository, manifest, and stream-response formats.
 
 The API key is sent only to the configured HTTPS FileBot backend. The returned stream URL is a bearer-style link and should be treated as private.
 
@@ -44,6 +47,7 @@ The API key is sent only to the configured HTTPS FileBot backend. The returned s
 - AndroidX DataStore Preferences
 - AndroidX Security Crypto
 - TMDB metadata through Cloudflare Workers
+- HTTPS JSON add-on manifests and stream endpoints
 - FileBot FastAPI + Telethon/Pyrofork streaming backend
 
 ## Limitations
