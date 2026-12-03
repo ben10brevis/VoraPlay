@@ -288,6 +288,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
             requestHeaders = stream.requestHeaders,
             subtitles = stream.subtitles,
             mimeType = stream.mimeType,
+            streamType = stream.streamType,
             audioUrl = stream.audioUrl,
             sourceLabel = "VoraPlay · ${stream.addonName}"
         )
