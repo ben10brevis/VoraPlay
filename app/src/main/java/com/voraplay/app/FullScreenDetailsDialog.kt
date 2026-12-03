@@ -23,6 +23,7 @@ import com.voraplay.app.data.*
 import com.voraplay.app.addons.AddonStore
 import com.voraplay.app.addons.AddonRepository
 import com.voraplay.app.addons.AddonStream
+import com.voraplay.app.player.CinemaPlayerDialog
 import kotlinx.coroutines.launch
 
 @Composable
@@ -281,7 +282,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
         )
     }
     activeAddonPlayback?.let { stream ->
-        MediaPlayerDialog(
+        CinemaPlayerDialog(
             streamUrl = stream.url,
             title = stream.title.ifBlank { title.title },
             onDismiss = { activeAddonPlayback = null },
@@ -294,7 +295,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
         )
     }
     activePlayback?.let { playback ->
-        MediaPlayerDialog(
+        CinemaPlayerDialog(
             streamUrl = playback.streamUrl,
             title = playback.filename.ifBlank { title.title },
             onDismiss = { activePlayback = null },
