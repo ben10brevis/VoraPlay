@@ -78,8 +78,8 @@ class AddonRepository(private val store: AddonStore) {
             (0 until entries.length()).mapNotNull { index ->
                 val item = entries.opt(index)
                 when (item) {
-                    is String -> item
-                    is JSONObject -> item.optString("manifest").takeIf(String::isNotBlank)
+                    is String -> URL(URL(clean), item).toString()
+                    is JSONObject -> item.optString("manifest").takeIf(String::isNotBlank)?.let { URL(URL(clean), it).toString() }
                     else -> null
                 }
             }
@@ -132,7 +132,7 @@ class AddonRepository(private val store: AddonStore) {
                 (0 until list.length()).forEach { index ->
                     val item = list.optJSONObject(index) ?: return@forEach
                     val url = item.optString("url").ifBlank { item.optString("externalUrl") }
-                    if (url.startsWith("https://") || url.startsWith("http://")) {
+                    if (url.startsWith("https://")) {
                         streams += AddonStream(
                             addonName = addon.name,
                             name = item.optString("name", addon.name),
@@ -161,7 +161,7 @@ class AddonRepository(private val store: AddonStore) {
             if (r is String) r == "stream" else (r as? JSONObject)?.optString("name") == "stream"
         }) { "This add-on does not expose the stream resource" }
         val base = URL(url)
-        val baseUrl = "${base.protocol}://${base.host}" + if (base.port != -1) ":${base.port}" else ""
+        val baseUrl = URL(base, ".").toString().trimEnd('/')
         val customPath = json.optString("streamPath").takeIf(String::isNotBlank)
         val template = json.optString("streamUrlTemplate").takeIf(String::isNotBlank)
         val streamPath = customPath ?: template ?: "/stream/{type}/{id}.json"
