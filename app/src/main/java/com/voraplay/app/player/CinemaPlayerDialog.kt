@@ -33,6 +33,7 @@ fun CinemaPlayerDialog(
             requestHeaders = requestHeaders,
             subtitles = subtitles,
             mimeType = mimeType,
+            streamType = streamType,
             audioUrl = audioUrl,
             sourceLabel = "$sourceLabel · ExoPlayer fallback"
         )
