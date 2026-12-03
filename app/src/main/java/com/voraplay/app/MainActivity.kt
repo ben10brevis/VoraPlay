@@ -113,10 +113,10 @@ private fun VoraPlayApp(
                 "Settings" -> SettingsScreen(
                     Modifier.padding(padding), appearance, onAppearanceChange,
                 )
-                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, appearance)
+                "Search" -> SearchScreen(Modifier.padding(padding), TMDB_BACKEND_URL, watchlistStore, addonStore, appearance)
                 "Library" -> LibraryScreen(Modifier.padding(padding), watchlistStore)
                 "Add-ons" -> AddonsScreen(Modifier.padding(padding), addonStore)
-                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, appearance,
+                else -> HomeScreen(Modifier.padding(padding), accent, TMDB_BACKEND_URL, watchlistStore, addonStore, appearance,
                     onSearch = { page = "Search" })
             }
         }
@@ -152,7 +152,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
 @Composable
 private fun HomeScreen(
     modifier: Modifier, accent: Color, apiKey: String, watchlistStore: WatchlistStore,
-    appearance: AppearancePreferences, onSearch: () -> Unit
+    addonStore: AddonStore, appearance: AppearancePreferences, onSearch: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val catalogueCache = remember(context) { HomeCatalogueCache(context) }
@@ -288,7 +288,7 @@ private fun HomeScreen(
         }
     }
     selected?.let { title ->
-        FullScreenDetailsDialog(title, apiKey, watchlistStore) { selected = null }
+        FullScreenDetailsDialog(title, apiKey, watchlistStore, addonStore) { selected = null }
     }
 }
 
@@ -522,7 +522,7 @@ private fun GenreChips(genres: List<TmdbGenre>, accent: Color, onSelect: (TmdbGe
 @Composable
 private fun SearchScreen(
     modifier: Modifier, apiKey: String, watchlistStore: WatchlistStore,
-    appearance: AppearancePreferences
+    addonStore: AddonStore, appearance: AppearancePreferences
 ) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TmdbTitle>>(emptyList()) }
@@ -618,7 +618,7 @@ private fun SearchScreen(
             }
         }
         selectedTitle?.let { selected ->
-            FullScreenDetailsDialog(selected, apiKey, watchlistStore) { selectedTitle = null }
+            FullScreenDetailsDialog(selected, apiKey, watchlistStore, addonStore) { selectedTitle = null }
         }
     }
 }
