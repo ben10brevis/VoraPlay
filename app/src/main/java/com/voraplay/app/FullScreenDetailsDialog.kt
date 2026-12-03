@@ -23,6 +23,7 @@ import com.voraplay.app.data.*
 import com.voraplay.app.addons.AddonStore
 import com.voraplay.app.addons.AddonRepository
 import com.voraplay.app.addons.AddonStream
+import com.voraplay.app.player.CinemaPlayerDialog
 import kotlinx.coroutines.launch
 
 @Composable
@@ -281,14 +282,24 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
         )
     }
     activeAddonPlayback?.let { stream ->
-        MediaPlayerDialog(streamUrl = stream.url, title = stream.title.ifBlank { title.title },
-            onDismiss = { activeAddonPlayback = null })
+        CinemaPlayerDialog(
+            streamUrl = stream.url,
+            title = stream.title.ifBlank { title.title },
+            onDismiss = { activeAddonPlayback = null },
+            requestHeaders = stream.requestHeaders,
+            subtitles = stream.subtitles,
+            mimeType = stream.mimeType,
+            streamType = stream.streamType,
+            audioUrl = stream.audioUrl,
+            sourceLabel = "VoraPlay · ${stream.addonName}"
+        )
     }
     activePlayback?.let { playback ->
-        MediaPlayerDialog(
+        CinemaPlayerDialog(
             streamUrl = playback.streamUrl,
             title = playback.filename.ifBlank { title.title },
-            onDismiss = { activePlayback = null }
+            onDismiss = { activePlayback = null },
+            sourceLabel = "VoraPlay · Telegram FileBot"
         )
     }
 }

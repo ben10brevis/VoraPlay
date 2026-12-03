@@ -5,12 +5,12 @@ VoraPlay is an Android movie and series discovery app built with Kotlin and Jetp
 ## Features
 
 - Home, Search, Add-ons, Library, and Settings navigation.
-- Add-on-first playback: install HTTPS manifest URLs or repository indexes, enable/disable providers, refresh manifests, discover streams from title details, and play selected streams in the built-in Media3 player.
+- Add-on-first playback: install HTTPS manifest URLs or repository indexes, enable/disable providers, refresh manifests, discover streams from title details, and play selected streams in the built-in libmpv-first player, with Media3 fallback.
 - Telegram FileBot remains an optional secondary source in title details.
 - Liquid Glass-inspired dark interface and appearance customizations.
 - TMDB movie and series discovery, search, artwork, ratings, synopsis, cast, and episode details.
 - Optional private Telegram document search through the authenticated FileBot API.
-- Built-in Media3 ExoPlayer playback for add-on stream URLs and FileBot's HTTP byte-range stream endpoint.
+- Shared CinemaOS/Nuvio-style libmpv-first player for add-on and FileBot streams, with request headers, external subtitles, separate audio tracks, hardware-decoding preference, and Media3 fallback.
 - FileBot connection URL and API key stored with Android Keystore-backed encrypted preferences.
 - Supports Telegram documents up to 4 GiB, subject to Telegram and hosting limits.
 
@@ -43,15 +43,21 @@ The API key is sent only to the configured HTTPS FileBot backend. The returned s
 ## Build stack
 
 - Kotlin 17 / Jetpack Compose / Material 3
-- AndroidX Media3 ExoPlayer
+- libmpv Android binding (primary playback engine)
+- AndroidX Media3 ExoPlayer (fallback playback engine)
 - AndroidX DataStore Preferences
 - AndroidX Security Crypto
 - TMDB metadata through Cloudflare Workers
 - HTTPS JSON add-on manifests and stream endpoints
 - FileBot FastAPI + Telethon/Pyrofork streaming backend
 
+## License
+
+VoraPlay is distributed under the GNU General Public License v3. See [LICENSE](LICENSE).
+
 ## Limitations
 
-- This repository change wires the Android client to the new FileBot API, but deployment configuration is still required on your FileBot host.
+- The player now uses a libmpv-first decoding path with Media3 fallback. The complete CinemaOS/Nuvio player UI, advanced track controls, subtitle styling, and full engine failover behavior are not yet ported.
+- The FileBot integration still requires deployment configuration on your FileBot host.
 - Large-file playback depends on your hosting provider's outbound bandwidth, memory, request duration, and Telegram transfer availability.
 - Only media you own or are authorized to access should be stored and played through this integration.
