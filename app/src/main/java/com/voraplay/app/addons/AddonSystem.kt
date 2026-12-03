@@ -235,3 +235,18 @@ private fun parseAddonSubtitles(value: JSONArray?): List<AddonSubtitle> {
         )
     }
 }
+
+
+private fun jsonObjectToStringMap(value: JSONObject?): Map<String, String> {
+    if (value == null) return emptyMap()
+    return buildMap {
+        val keys = value.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val headerValue = value.optString(key).trim()
+            if (key.isNotBlank() && headerValue.isNotBlank() &&
+                !key.equals("Range", ignoreCase = true)
+            ) put(key.trim(), headerValue)
+        }
+    }
+}
