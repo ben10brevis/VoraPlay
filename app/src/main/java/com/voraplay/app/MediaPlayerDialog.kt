@@ -40,11 +40,12 @@ fun MediaPlayerDialog(
     requestHeaders: Map<String, String> = emptyMap(),
     subtitles: List<AddonSubtitle> = emptyList(),
     mimeType: String? = null,
+    streamType: String? = null,
     audioUrl: String? = null,
     sourceLabel: String = "VoraPlay · Add-on source"
 ) {
     val context = LocalContext.current
-    var playbackError by remember(streamUrl, requestHeaders, subtitles, mimeType, audioUrl) { mutableStateOf<String?>(null) }
+    var playbackError by remember(streamUrl, requestHeaders, subtitles, mimeType, streamType, audioUrl) { mutableStateOf<String?>(null) }
     var playbackState by remember(streamUrl) { mutableIntStateOf(Player.STATE_IDLE) }
     var bufferedPercent by remember(streamUrl) { mutableIntStateOf(0) }
     var bufferedSeconds by remember(streamUrl) { mutableIntStateOf(0) }
@@ -80,7 +81,7 @@ fun MediaPlayerDialog(
                 }
                 val mediaItem = MediaItem.Builder()
                     .setUri(streamUrl)
-                    .setMimeType(mimeType ?: streamMimeType(streamUrl))
+                    .setMimeType(mimeType ?: streamTypeMimeType(streamType) ?: streamMimeType(streamUrl))
                     .setSubtitleConfigurations(subtitleConfigurations)
                     .build()
                 if (audioUrl.isNullOrBlank()) {
@@ -259,4 +260,15 @@ private fun subtitleMimeType(url: String): String {
         path.endsWith(".ttml") || path.endsWith(".xml") -> MimeTypes.APPLICATION_TTML
         else -> MimeTypes.TEXT_VTT
     }
+}
+
+
+private fun streamTypeMimeType(streamType: String?): String? = when (streamType?.lowercase()) {
+    "hls", "m3u8" -> MimeTypes.APPLICATION_M3U8
+    "dash", "mpd" -> MimeTypes.APPLICATION_MPD
+    "smoothstreaming", "ss" -> MimeTypes.APPLICATION_SS
+    "mp4" -> MimeTypes.VIDEO_MP4
+    "webm" -> MimeTypes.VIDEO_WEBM
+    "mkv", "matroska" -> MimeTypes.VIDEO_MATROSKA
+    else -> null
 }
