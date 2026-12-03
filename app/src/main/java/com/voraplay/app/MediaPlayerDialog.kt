@@ -13,7 +13,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.net.Uri
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultDataSource
@@ -22,15 +25,24 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.voraplay.app.addons.AddonSubtitle
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 
 private const val DISPLAY_BUFFER_TARGET_MS = 30_000L
 
 @Composable
-fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
+fun MediaPlayerDialog(
+    streamUrl: String,
+    title: String,
+    onDismiss: () -> Unit,
+    requestHeaders: Map<String, String> = emptyMap(),
+    subtitles: List<AddonSubtitle> = emptyList(),
+    mimeType: String? = null,
+    sourceLabel: String = "VoraPlay · Add-on source"
+) {
     val context = LocalContext.current
-    var playbackError by remember(streamUrl) { mutableStateOf<String?>(null) }
+    var playbackError by remember(streamUrl, requestHeaders, subtitles, mimeType) { mutableStateOf<String?>(null) }
     var playbackState by remember(streamUrl) { mutableIntStateOf(Player.STATE_IDLE) }
     var bufferedPercent by remember(streamUrl) { mutableIntStateOf(0) }
     var bufferedSeconds by remember(streamUrl) { mutableIntStateOf(0) }
@@ -43,6 +55,7 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
             .setReadTimeoutMs(60_000)
             .setAllowCrossProtocolRedirects(true)
             .setUserAgent("VoraPlay-Android")
+            .setDefaultRequestProperties(requestHeaders)
         val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(30_000, 120_000, 2_500, 5_000)
@@ -54,7 +67,20 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
             .setLoadControl(loadControl)
             .build()
             .apply {
-                setMediaItem(MediaItem.fromUri(streamUrl))
+                val subtitleConfigurations = subtitles.map { subtitle ->
+                    MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle.url))
+                        .setMimeType(subtitle.mimeType ?: subtitleMimeType(subtitle.url))
+                        .setLanguage(subtitle.language)
+                        .setLabel(subtitle.label ?: subtitle.language ?: "External subtitle")
+                        .setSelectionFlags(0)
+                        .build()
+                }
+                val mediaItem = MediaItem.Builder()
+                    .setUri(streamUrl)
+                    .setMimeType(mimeType ?: streamMimeType(streamUrl))
+                    .setSubtitleConfigurations(subtitleConfigurations)
+                    .build()
+                setMediaItem(mediaItem)
                 addListener(object : Player.Listener {
                     override fun onPlaybackStateChanged(state: Int) {
                         playbackState = state
@@ -124,7 +150,7 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-                        Text("VoraPlay · Private Telegram Library", color = Color.LightGray,
+                        Text(sourceLabel, color = Color.LightGray,
                             style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = onDismiss) {
@@ -197,5 +223,28 @@ fun MediaPlayerDialog(streamUrl: String, title: String, onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+
+private fun streamMimeType(url: String): String? {
+    val path = runCatching { Uri.parse(url).lastPathSegment.orEmpty() }.getOrDefault("").lowercase()
+    return when {
+        path.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
+        path.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
+        path.endsWith(".mp4") || path.endsWith(".m4v") -> MimeTypes.VIDEO_MP4
+        path.endsWith(".webm") -> MimeTypes.VIDEO_WEBM
+        path.endsWith(".mkv") -> MimeTypes.VIDEO_MATROSKA
+        else -> null
+    }
+}
+
+private fun subtitleMimeType(url: String): String {
+    val path = runCatching { Uri.parse(url).lastPathSegment.orEmpty() }.getOrDefault("").lowercase()
+    return when {
+        path.endsWith(".vtt") -> MimeTypes.TEXT_VTT
+        path.endsWith(".srt") -> MimeTypes.APPLICATION_SUBRIP
+        path.endsWith(".ttml") || path.endsWith(".xml") -> MimeTypes.APPLICATION_TTML
+        else -> MimeTypes.TEXT_VTT
     }
 }
