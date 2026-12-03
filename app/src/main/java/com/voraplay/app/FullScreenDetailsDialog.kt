@@ -60,11 +60,11 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().fillMaxHeight(0.94f).padding(horizontal = 8.dp),
-            shape = RoundedCornerShape(28.dp), color = Color(0xFF11141B)) {
+            shape = RoundedCornerShape(22.dp), color = Color(0xFF09172A)) {
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("VORAPLAY  /  DETAILS", color = Color(0xFFB7D7FF), fontSize = 11.sp,
+                    Text("VORAPLAY  /  DETAILS", color = Color(0xFF69B7FF), fontSize = 11.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, contentDescription = "Close") }
                 }
@@ -83,14 +83,14 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                             Text(title.title, fontSize = 27.sp, lineHeight = 31.sp, fontWeight = FontWeight.ExtraBold)
                             Text(listOfNotNull(title.year, title.mediaType.uppercase(),
                                 if (title.voteAverage > 0) "★ ${"%.1f".format(title.voteAverage)} / 10" else null)
-                                .joinToString("  ·  "), color = Color(0xFFB7D7FF), fontSize = 12.sp)
+                                .joinToString("  ·  "), color = Color(0xFF69B7FF), fontSize = 12.sp)
                             details?.tagline?.let { Text("“$it”", color = Color.LightGray, fontSize = 13.sp) }
                             title.overview?.let { Text(it, color = Color(0xFFD0D3DA), fontSize = 14.sp, lineHeight = 21.sp) }
                             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                             error?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
                             details?.let { info ->
                                 if (info.genres.isNotEmpty()) Text("GENRES  ·  ${info.genres.joinToString("  /  ")}",
-                                    color = Color(0xFFB7D7FF), fontSize = 11.sp)
+                                    color = Color(0xFF69B7FF), fontSize = 11.sp)
                                 info.runtime?.let { Text("Runtime  ·  $it", fontSize = 12.sp) }
                                 info.status?.let { Text("Status  ·  $it", fontSize = 12.sp) }
                             }
@@ -99,7 +99,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                     details?.let { info ->
                         if (info.people.isNotEmpty()) item {
                             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("CAST & CREW", color = Color(0xFFB7D7FF), fontSize = 11.sp,
+                                Text("CAST & CREW", color = Color(0xFF69B7FF), fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 info.people.forEach { person ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -111,10 +111,10 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                         }
                         if (title.mediaType == "tv" && info.seasons.isNotEmpty()) item {
                             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                Text("SEASONS & EPISODES", color = Color(0xFFB7D7FF), fontSize = 11.sp,
+                                Text("SEASONS & EPISODES", color = Color(0xFF69B7FF), fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                                 info.seasons.forEach { season ->
-                                    Surface(color = Color(0xFF202630), shape = RoundedCornerShape(16.dp)) {
+                                    Surface(color = Color(0xFF14243A), shape = RoundedCornerShape(16.dp)) {
                                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Column(Modifier.weight(1f)) {
@@ -220,7 +220,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                     if (addonLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     addonError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 11.sp) }
                     availableAddonStreams.forEach { stream ->
-                        Surface(color = Color(0xFF202630), shape = RoundedCornerShape(12.dp)) {
+                        Surface(color = Color(0xFF14243A), shape = RoundedCornerShape(12.dp)) {
                             TextButton(onClick = {
                                 activeAddonPlayback = stream
                                 showAddonSources = false
@@ -250,7 +250,7 @@ fun FullScreenDetailsDialog(title: TmdbTitle, apiKey: String, watchlistStore: Wa
                     if (sourceLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                     sourceError?.let { Text(it, color = Color(0xFFFFB4AB), fontSize = 12.sp) }
                     availableFiles.forEach { (match, file) ->
-                        Surface(color = Color(0xFF202630), shape = RoundedCornerShape(12.dp)) {
+                        Surface(color = Color(0xFF14243A), shape = RoundedCornerShape(12.dp)) {
                             TextButton(onClick = {
                                 sourceLoading = true
                                 sourceError = null
